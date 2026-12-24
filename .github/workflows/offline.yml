@@ -1,0 +1,24 @@
+name: Webseite offline nehmen
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['offline/**', '.github/workflows/offline.yml']
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: offline
+      - uses: actions/deploy-pages@v5
