@@ -4,6 +4,9 @@ on:
     # Morgens 6:07 deutscher Zeit: ICON-D2 und AROME haben im Sommer den 0-Uhr-Lauf (UTC), ICON-EU etwa an jedem zweiten Tag, GFS und ECMWF noch nicht
     - cron: '7 6 * * *'
       timezone: 'Europe/Berlin'
+    # Vormittags 11:07 deutscher Zeit: 0-Uhr-Läufe von GFS und ECMWF sind da
+    - cron: '7 11 * * *'
+      timezone: 'Europe/Berlin'
     # Abends 19:07 UTC (Sommer 21:07, Winter 20:07): 12-Uhr-Läufe von ICON-D2, ICON-EU, AROME und GFS sind da, ECMWF folgt erst gegen 20:30 UTC
     - cron: '7 19 * * *'
   workflow_dispatch:          # Knopf "Run workflow", rechnet immer neu
