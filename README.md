@@ -9,7 +9,7 @@ Webseite für Segelflieger: vergleicht sechs Wettermodelle, zeigt je Tag Thermik
 - `daten/raster.py` rechnet die Wetterdaten nach `web/daten/` (nicht eingecheckt), `daten/modelle.py` liest die Modelle, `daten/gebiet.py` legt das Raster fest.
 - `daten/plaetze.json`: Plätze mit eigener Rechnung am nächsten Gitterpunkt. Alle anderen werden aus dem 30-km-Raster gemittelt. Ein Platz mehr ist eine Zeile mehr, `id` nur aus Kleinbuchstaben und Ziffern.
 - `web/gelaende/` und `daten/land.txt` ändern sich nur mit dem Raster: `python3 daten/gelaende.py`.
-- `.github/workflows/webseite.yml` rechnet täglich um 5:17 und 18:17 Uhr UTC und veröffentlicht über GitHub Pages.
+- `.github/workflows/webseite.yml` rechnet täglich um 6:07 Uhr deutscher Zeit und um 19:07 Uhr UTC und veröffentlicht über GitHub Pages.
 
 ## Einrichten
 Settings, Pages, Source: "GitHub Actions". Danach unter Actions den Workflow mit "Run workflow" starten.

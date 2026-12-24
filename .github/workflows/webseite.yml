@@ -1,8 +1,11 @@
 name: Wetterdaten rechnen und Webseite veröffentlichen
 on:
   schedule:
-    - cron: '17 5 * * *'     # täglich 5:17 UTC, nach dem ICON-Lauf von 0 Uhr UTC
-    - cron: '17 18 * * *'    # abends 18:17 UTC, nach den 12-Uhr-Läufen von ICON, AROME und GFS
+    # Morgens 6:07 deutscher Zeit: ICON-D2 und AROME haben im Sommer den 0-Uhr-Lauf (UTC), ICON-EU etwa an jedem zweiten Tag, GFS und ECMWF noch nicht
+    - cron: '7 6 * * *'
+      timezone: 'Europe/Berlin'
+    # Abends 19:07 UTC (Sommer 21:07, Winter 20:07): 12-Uhr-Läufe von ICON-D2, ICON-EU, AROME und GFS sind da, ECMWF folgt erst gegen 20:30 UTC
+    - cron: '7 19 * * *'
   workflow_dispatch:          # Knopf "Run workflow", rechnet immer neu
   push:
     branches: [main]
@@ -14,12 +17,9 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  veroeffentlichen:
+  rechnen:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment:
-      name: github-pages
-      url: ${{ steps.seite.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       # Nach einer reinen Änderung an der Seite werden die Wetterdaten vom selben Tag weiterverwendet
@@ -51,5 +51,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web
+  veroeffentlichen:
+    needs: rechnen
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.seite.outputs.page_url }}
+    steps:
       - id: seite
         uses: actions/deploy-pages@v5
