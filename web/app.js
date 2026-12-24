@@ -86,7 +86,7 @@ function chart(x, P) {
   s += `<text x="${L}" y="${H - 3}">Mittleres Steigen in m/s (Median der Modellfamilien)</text>`;
   const line = (pts, c, w) => { let d = '', on = false; for (const [h, z] of pts) { if (z == null) { on = false; continue; } d += `${on ? 'L' : 'M'}${X(h).toFixed(1)} ${Y(z).toFixed(1)}`; on = true; } return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`; };
   let any = false; for (const m of mods) { const M = P.models[m], pts = []; for (let h = 0; h < hs; h++) { const ok = M.climb[i0 + h] > 0; any ||= ok; pts.push([P.h0 + h, ok ? M.top[i0 + h] : null]); } s += line(pts, COL[m], 2.5); }
-  if (!any) s += `<text x="${(W + L) / 2}" y="${(H - B) / 2}" text-anchor="middle" style="font-size:17px">Kein Modell zeigt steigende Luft über dem Eigensinken</text>`;
+  if (!any) s += `<text x="${(W + L) / 2}" y="${(H - B) / 2}" text-anchor="middle" style="font-size:17px">${W > 480 ? 'Kein Modell zeigt steigende Luft über dem Eigensinken' : 'Keine nutzbare Thermik'}</text>`;
   else s += `<text x="${L + 6}" y="${T + 10}">Arbeitshöhe in m über NN</text>`;
   $('chart').setAttribute('viewBox', `0 0 ${W} ${H}`); $('chart').innerHTML = s;
 }
