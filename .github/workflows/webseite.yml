@@ -33,8 +33,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: web/daten
-          key: daten-${{ hashFiles('daten/**') }}-${{ steps.tag.outputs.tag }}-push
-          restore-keys: daten-${{ hashFiles('daten/**') }}-${{ steps.tag.outputs.tag }}-
+          key: daten-${{ hashFiles('daten/*.py', 'daten/*.json', 'daten/*.txt') }}-${{ steps.tag.outputs.tag }}-push
+          restore-keys: daten-${{ hashFiles('daten/*.py', 'daten/*.json', 'daten/*.txt') }}-${{ steps.tag.outputs.tag }}-
       - if: steps.alt.outputs.cache-matched-key == ''
         uses: actions/setup-python@v7
         with:
@@ -50,7 +50,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: web/daten
-          key: daten-${{ hashFiles('daten/**') }}-${{ steps.tag.outputs.tag }}-${{ github.run_id }}
+          key: daten-${{ hashFiles('daten/*.py', 'daten/*.json', 'daten/*.txt') }}-${{ steps.tag.outputs.tag }}-${{ github.run_id }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web
