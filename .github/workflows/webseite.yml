@@ -2,6 +2,7 @@ name: Wetterdaten rechnen und Webseite veröffentlichen
 on:
   schedule:
     - cron: '17 5 * * *'     # täglich 5:17 UTC, nach dem ICON-Lauf von 0 Uhr UTC
+    - cron: '17 18 * * *'    # abends 18:17 UTC, nach den 12-Uhr-Läufen von ICON, AROME und GFS
   workflow_dispatch:          # Knopf "Run workflow", rechnet immer neu
   push:
     branches: [main]
