@@ -1,0 +1,74 @@
+'use strict';
+/* Lädt die täglich berechneten Rasterdaten und baut daraus für einen beliebigen Platz Modellvergleich, Streckenfelder und Gelände. */
+const Daten = (() => {
+  const R = 11, N = 2 * R + 1, PT = {climb: .05, top: 20, ws: 1, gust: 1, rain: .1, cape: 20}; // Fenster: 11 Rasterpunkte (rund 300 km) in jede Richtung
+  const bytes = t => { const b = atob(t), o = new Uint8Array(b.length); for (let i = 0; i < o.length; i++) o[i] = b.charCodeAt(i); return o; };
+  let idx = null;
+  async function json(path, fehlt) { // fehlt: Kachel ohne Land gibt es nicht
+    const r = await fetch(path); if (r.status === 404 && fehlt) return null; if (!r.ok) throw Error(path + ': ' + r.status); return r.json();
+  }
+  const index = () => idx ||= json('daten/index.json').catch(e => { idx = null; throw e; });
+  const y = (I, la) => (la - I.la0) / I.dla, x = (I, lo) => (lo - I.lo0) / I.dlo;
+  const inside = (I, p) => { const a = y(I, p.lat), b = x(I, p.lon); return a >= 0 && b >= 0 && a <= I.nla - 1 && b <= I.nlo - 1; };
+  function zone(I, p) { // Zeitzone des nächsten Landpunkts
+    const j = Math.round(y(I, p.lat)), i = Math.round(x(I, p.lon)); let b = 0, bd = 1e9;
+    for (let a = Math.max(0, j - 3); a <= Math.min(I.nla - 1, j + 3); a++) for (let c = Math.max(0, i - 3); c <= Math.min(I.nlo - 1, i + 3); c++) { const z = I.zi[a * I.nlo + c], d = (a - j) ** 2 + (c - i) ** 2; if (z >= 0 && d < bd) { bd = d; b = z; } }
+    return I.zonen[b];
+  }
+  function offset(day, tz) { // Stunden Ortszeit minus UTC am Mittag
+    const q = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: tz, hourCycle: 'h23', day: 'numeric', hour: 'numeric'}).formatToParts(new Date(day + 'T12:00:00Z')).map(p => [p.type, +p.value])); return q.hour - 12;
+  }
+  // Zeile im Raster je lokaler Stunde, -1 wenn nicht gerechnet
+  const rows = (I, days, tz, h0, nh) => days.flatMap((day, d) => { const o = offset(day, tz); return Array.from({length: nh}, (_, h) => { const u = h0 + h - o - I.h0; return u >= 0 && u < I.nh ? d * I.nh + u : -1; }); });
+  async function point(I, p, tz) {
+    const h0 = 7, nh = 15, rw = rows(I, I.days, tz, h0, nh), models = {}, near = I.orte.find(o => Core.dist([o.lat, o.lon], [p.lat, p.lon]) < 2);
+    let T, w;
+    if (near) { T = await json(`daten/o/${near.id}.json`); w = [[0, 1]]; }
+    else {
+      const a = y(I, p.lat), b = x(I, p.lon), j = Math.min(I.nla - 2, a | 0), i = Math.min(I.nlo - 2, b | 0), tj = j / I.kp | 0, ti = i / I.kp | 0, nx = Math.min(I.kp + 1, I.nlo - ti * I.kp), k = (j - tj * I.kp) * nx + i - ti * I.kp, fy = a - j, fx = b - i;
+      T = await json(`daten/p/${tj}_${ti}.json`, true) || {}; w = [[k, (1 - fy) * (1 - fx)], [k + 1, (1 - fy) * fx], [k + nx, fy * (1 - fx)], [k + nx + 1, fy * fx]];
+    }
+    for (const m in T) {
+      const M = T[m], cells = near ? 1 : M.zs.length, zs = near ? [M.zs] : M.zs, o = {init: I.init[m]}, B = Object.fromEntries(Object.keys(PT).map(k => [k, bytes(M[k])])); let z = 0, zw = 0, any = false;
+      for (const [k, g] of w) if (zs[k] != null) { z += zs[k] * g; zw += g; } o.elev = zw ? Math.round(z / zw) : 0;
+      for (const k in PT) o[k] = rw.map(r => { if (r < 0) return null; let s = 0, g = 0; for (const [c, q] of w) { const v = B[k][r * cells + c]; if (v !== 255) { s += v * q; g += q; } } return g > .5 ? s / g * PT[k] : null; });
+      any = o.climb.some(v => v != null); if (any) models[m] = o;
+    }
+    return {id: p.id, name: p.name, lat: p.lat, lon: p.lon, tz, days: I.days, h0, nh, generated: I.generated, models, exact: !!near};
+  }
+  async function tiles(I, dir, j0, i0) { // alle Kacheln, die das Fenster berühren
+    const L = [], K = I.kachel; for (let a = Math.max(0, Math.floor(j0 / K)); a * K < Math.min(I.nla, j0 + N); a++) for (let b = Math.max(0, Math.floor(i0 / K)); b * K < Math.min(I.nlo, i0 + N); b++) L.push([a, b]);
+    return (await Promise.all(L.map(async ([a, b]) => ({j: a * K, i: b * K, d: await json(`${dir}/${a}_${b}.json`, true)})))).filter(t => t.d);
+  }
+  async function fields(I, tz, j0, i0) {
+    const T = await tiles(I, 'daten/s', j0, i0), h0 = 8, nh = 13, days = I.days.slice(0, I.fd), rw = rows(I, days, tz, h0, nh);
+    return I.felder.map(m => {
+      const F = {model: m, init: I.init[m], days, h0, nh, generated: I.generated, n: N, lats: Array.from({length: N}, (_, k) => I.la0 + (j0 + k) * I.dla), lons: Array.from({length: N}, (_, k) => I.lo0 + (i0 + k) * I.dlo), zs: new Float32Array(N * N)};
+      for (const k of ['climb', 'top', 'u', 'v']) F[k] = new Uint8Array(rw.length * N * N).fill(255);
+      for (const {j, i, d} of T) {
+        const S = d[m], nx = Math.min(I.kachel, I.nlo - i), ny = Math.min(I.kachel, I.nla - j), sz = nx * ny, B = {}; for (const k of ['climb', 'top', 'u', 'v']) B[k] = bytes(S[k]);
+        for (let a = 0; a < ny; a++) for (let b = 0; b < nx; b++) {
+          const y = j + a - j0, x = i + b - i0; if (y < 0 || x < 0 || y >= N || x >= N) continue; F.zs[y * N + x] = S.zs[a * nx + b];
+          for (let t = 0; t < rw.length; t++) if (rw[t] >= 0) for (const k in B) F[k][t * N * N + y * N + x] = B[k][rw[t] * sz + a * nx + b];
+        }
+      }
+      return F;
+    });
+  }
+  async function terrain(I, j0, i0) {
+    const T = await tiles(I, 'gelaende', j0, i0), f = I.fein, n = N * f, la0 = I.la0 + (j0 - .5) * I.dla, lo0 = I.lo0 + (i0 - .5) * I.dlo;
+    const O = {n, la0, la1: la0 + N * I.dla, lo0, lo1: lo0 + N * I.dlo, hi: new Uint8Array(n * n), mid: new Uint8Array(n * n), lo: new Uint8Array(n * n)};
+    for (const {j, i, d} of T) for (const k of ['hi', 'mid', 'lo']) {
+      const B = bytes(d[k]); for (let a = 0; a < d.ny; a++) { const y = (j - j0) * f + a; if (y < 0 || y >= n) continue; for (let b = 0; b < d.nx; b++) { const x = (i - i0) * f + b; if (x >= 0 && x < n) O[k][y * n + x] = B[a * d.nx + b]; } }
+    }
+    return O;
+  }
+  async function load(p) { // null: Platz liegt außerhalb des gerechneten Gebiets
+    const I = await index(); if (!inside(I, p)) return null;
+    const tz = zone(I, p), j0 = Math.round(y(I, p.lat)) - R, i0 = Math.round(x(I, p.lon)) - R, [a, b, c] = await Promise.all([point(I, p, tz), fields(I, tz, j0, i0), terrain(I, j0, i0)]);
+    if (!Object.keys(a.models).length) return null; // offenes Meer
+    return {point: a, fields: b, terrain: c};
+  }
+  return {load, index};
+})();
+if (typeof module !== 'undefined') module.exports = Daten;

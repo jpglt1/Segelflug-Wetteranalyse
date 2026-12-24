@@ -1,0 +1,6 @@
+web/daten/
+__pycache__/
+*.igc
+*.IGC
+abgleich*
+.env*
