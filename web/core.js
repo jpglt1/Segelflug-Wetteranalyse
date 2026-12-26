@@ -20,7 +20,7 @@ const Core = (() => {
       if (mc > .05) for (let v = Math.max(70, 2 * Math.ceil(30 * k)); v <= 260; v += 2) best = Math.max(best, v * mc / (mc + sink(v)));
       t.push(best * set.pf / 100);
     }
-    return memo[key] = {ld, vg: Math.min(110, vg * 1.1), pen, net: x => x - pen, v: x => { const i = Math.min(79.99, Math.max(0, x * 10)), j = i | 0; return t[j] + (t[j + 1] - t[j]) * (i - j); }};
+    return memo[key] = {sink, ld, vg: Math.min(110, vg * 1.1), pen, net: x => x - pen, v: x => { const i = Math.min(79.99, Math.max(0, x * 10)), j = i | 0; return t[j] + (t[j + 1] - t[j]) * (i - j); }};
   }
   const usable = (cl, top, z, set) => cl != null && top != null && perf(set).net(cl) >= (set.minc ?? .5) && top - z >= set.band;
   // Tageswerte eines Modells am Platz

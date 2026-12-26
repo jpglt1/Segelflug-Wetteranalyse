@@ -1,16 +1,26 @@
 """Startet die App nur auf diesem Rechner. Wetterdaten werden nur mit --neu gerechnet, nie von selbst.
 Aufruf: ./start.command [--neu [--gebiet namibia]] [--luftraum] [--landewiesen] [--ohne-browser]"""
-import argparse, functools, http.server, json, os, shutil, subprocess, sys, threading, time, urllib.request, webbrowser
+import argparse, functools, http.server, json, os, shutil, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 WEB = f'{HIER}/web'; DATEN = f'{WEB}/daten'
 PORT = 8765                              # fest: Der Browser merkt sich Einstellungen je Adresse
 URL = f'http://127.0.0.1:{PORT}/'
+sys.path.insert(0, f'{HIER}/daten'); import soaringspot
 
 class Seite(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store'); super().end_headers()
     def log_message(self, *a): pass
+    def do_GET(self):
+        if not self.path.startswith('/api/ss/'): return super().do_GET()
+        # Nur die eigene Seite darf fragen, sonst könnten fremde Seiten im Browser das Kontingent verbrauchen
+        if self.headers.get('Host') not in (f'127.0.0.1:{PORT}', f'localhost:{PORT}') or self.headers.get('Sec-Fetch-Site', 'same-origin') != 'same-origin': return self.send_error(403)
+        u = urllib.parse.urlsplit(self.path)
+        try: o = soaringspot.antwort(u.path[8:], dict(urllib.parse.parse_qsl(u.query)))
+        except soaringspot.Fehler as e: o = {'fehler': str(e)}
+        except Exception: o = {'fehler': 'dienst'}
+        b = json.dumps(o).encode(); self.send_response(200); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
 
 def stand():
     try:

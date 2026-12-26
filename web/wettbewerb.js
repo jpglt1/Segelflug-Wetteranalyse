@@ -1,0 +1,152 @@
+'use strict';
+/* Wettbewerbstag: Aufgabe von SoaringSpot lesen, Vorgaben aus Daten und Anmerkungen sammeln, Sektoren, Abflug, Zieldistanz bei Sektorenaufgaben (AAT) und Endanflug.
+   Feldbeschreibung: http://download.naviter.com/soaringspot/api/api-reference.html (Winkel im Bogenmaß, Strecken in m, Zeiten in Ortszeit des Wettbewerbs) */
+const Wettbewerb = (() => {
+  const C = typeof Core !== 'undefined' ? Core : require('./core.js'), G = 180 / Math.PI, FT = .3048;
+  const PUFFER = 5 / 60;   // h über der Mindestzeit, damit eine etwas zu schnelle Rechnung nicht zu früh ins Ziel führt
+  const GUT = .97;         // Abflugzeiten bis 3 % unter dem besten Schnitt gelten als gleich gut
+  const num = v => { if (v == null || v === '') return null; const n = +v; return Number.isFinite(n) ? n : null; }, pos = v => { const n = num(v); return n > 0 ? n : null; }, ja = v => v === true || v === 'true';
+  const uhrz = s => { const m = /T(\d\d):(\d\d)/.exec(s || ''); return m ? +m[1] + m[2] / 60 : null; };
+
+  function punkt(o) { return {name: String(o.name || 'Punkt'), typ: o.type || 'none', i: num(o.point_index) ?? 0, lat: num(o.latitude) * G, lon: num(o.longitude) * G, elev: num(o.elevation), stil: o.oz_type || 'unknown', r1: num(o.oz_radius1) || 0, r2: num(o.oz_radius2) || 0, a1: (num(o.oz_angle1) || 0) * G, a2: (num(o.oz_angle2) || 0) * G, a12: (num(o.oz_angle12) || 0) * G, maxh: pos(o.oz_max_altitude), linie: ja(o.oz_line), frei: ja(o.oz_move), multi: ja(o.multiple_start)}; }
+  function lies(j, xml) { // j: Aufgabe als JSON, xml: Aufgabendatei oder null, wenn noch keine Wendepunkte eingetragen sind
+    const D = xml ? new DOMParser().parseFromString(xml, 'application/xml') : null, r = D && !D.querySelector('parsererror') ? D.documentElement : null;
+    const kind = (e, k) => e ? [...e.children].find(c => c.tagName === k) : null, x = k => kind(r, k)?.textContent?.trim() || null, w = kind(r, 'warning'), wv = k => pos(kind(w, k)?.textContent), f = k => x(k) ?? j?.[k] ?? null;
+    const P = [...kind(r, 'task_points')?.children || []].map(e => punkt(Object.fromEntries([...e.children].map(c => [c.tagName, c.textContent.trim()])))).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon) && (p.lat || p.lon)).sort((a, b) => a.i - b.i);
+    const typen = P.some(p => p.typ === 'start'), weg = P.filter(p => !['takeoff', 'landing', 'marker'].includes(p.typ)); let hat = false;
+    const route = typen ? weg.filter(p => p.typ !== 'start' || !hat && (hat = true)) : weg, dauer = pos(f('task_duration'));
+    return {id: String(f('id') ?? j?._links?.self?.href?.split('/').pop() ?? ''), datum: f('task_date'), nr: num(f('task_number')), status: f('result_status'), typ: f('task_type') || 'unknown', name: f('task_name'),
+      dist: pos(f('task_distance')), dmin: pos(f('task_distance_min')), dmax: pos(f('task_distance_max')), dauer, aat: !!dauer && (f('task_type') === 'assigned_area' || route.some(p => p.frei)), offen: uhrz(f('no_start')), eintritt: ja(f('start_on_entry')), qnh: pos(f('qnh')),
+      notes: f('notes'), info: f('info'), fuss: f('footnote'), aus: (x('excluded_airspaces') || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean), tag: x('tag'), starts: P.filter(p => p.typ === 'start').length, zufall: f('task_type') === 'random_order' || ja(x('random_waypoints')),
+      warn: {maxH: wv('max_altitude'), zielMin: wv('min_finish_altitude'), zielMax: wv('max_finish_altitude'), startH: wv('start_altitude'), startV: wv('start_ground_speed')}, takt: pos(x('start_time_interval')), taktN: pos(x('start_time_interval_count')),
+      version: num(x('task_version')), log: [...kind(r, 'changelog')?.children || []].map(l => ({v: num(kind(l, 'version')?.textContent), t: kind(l, 'notes')?.textContent?.trim() || '', am: kind(l, 'updated_at')?.textContent?.trim()})), geaendert: x('updated_at'), route};
+  }
+
+  /* Anmerkungen lesen. Zu jedem Wert gehört das letzte Stichwort davor in derselben Zeile, sonst das erste danach.
+     Das ist eine Lesehilfe, kein Verstehen: Die Fundstelle steht immer dabei */
+  const WORT = [['bereit', /startbereit\w*|grid(?:ding|ded)?\b|aufstellung/i], ['launch', /(?:first|erster?)\s+(?:launch|start|take-?off|schlepp)\b|launch(?:ing|es)?\b|(?:schlepp|start)beginn/i], ['landung', /letzte\s+landung|last\s+landing|späteste\w*|sonnenuntergang|sunset|land(?:ing)?\s+(?:by|before)/i], ['briefing', /(?:re-?)?briefing/i],
+    ['release', /ausklink\w*|release\w*|schlepphöhe\w*|tow(?:ing)?\b/i], ['gate', /startlinie|start\s*line|(?:start\s*)?gate|abflug(?:linie|öffnung|freigabe)|(?:line|abflug)\s+(?:is\s+)?(?:opens?|offen|öffnet)/i], ['ziel', /finish\w*|ziel\w*|\w*anflug\w*|arrival|ankunft\w*/i], ['start', /\bstart\w*|abflug\w*|departure/i]];
+  const ALLE = new RegExp(WORT.map(([k, r]) => `(?<${k}>${r.source})`).join('|'), 'gi');
+  const ZAHL = "\\d{1,2}[.,' ]\\d{3}|\\d{2,5}", ganz = s => +s.replace(/[.,' ]/g, '');
+  function text(T) {
+    const o = [], zeilen = [T.notes, T.info, T.fuss].filter(Boolean).join('\n').replace(/<[^>]+>/g, ' ').split(/\r?\n|;\s/).map(s => s.trim()).filter(Boolean);
+    for (const z of zeilen) {
+      const K = [...z.matchAll(ALLE)].map(m => ({i: m.index, k: Object.keys(m.groups).find(k => m.groups[k])})), thema = i => (K.filter(q => q.i <= i).at(-1) || K[0])?.k, nimm = (k, v, rest) => o.push({k, v, z: z.length > 170 ? z.slice(0, 167) + '…' : z, ...rest});
+      for (const m of z.matchAll(new RegExp(`(?<![\\d.,])(${ZAHL})\\s*(m|ft|meter|feet|fuß)(?![\\w/²])[\\s(]*(a?msl|ü\\.?\\s?nn|nn|qnh(?!\\D{0,3}\\d)|agl|gnd|qfe|über\\s+(?:grund|platz)|above\\s+(?:ground|field|airfield))?`, 'gi'))) {
+        const vor = z.slice(Math.max(0, m.index - 16), m.index), t = thema(m.index), wert = ganz(m[1]) * (/^f/i.test(m[2]) ? FT : 1), ref = m[3] ? /msl|nn|qnh/i.test(m[3]) ? 'msl' : 'agl' : null;
+        if (!ref && /(radius|ring|kreis|linie|line|circle|cylinder|zylinder|länge|length)\W{0,4}$/i.test(vor)) { if (t === 'ziel') nimm('zielR', wert / 1000); continue; }
+        if (t === 'ziel') nimm('zielH', wert, {ref}); else if (t === 'start' || t === 'gate') nimm('startH', wert, {ref});
+      }
+      for (const m of z.matchAll(/(?<![\d.,])(\d{1,2}(?:[.,]\d+)?)\s*km\b(?!\s*\/)/gi)) if (thema(m.index) === 'ziel') nimm('zielR', +m[1].replace(',', '.'));
+      for (const m of z.matchAll(/(?<![\d.,])(\d{2,3})\s*(km\/h|kmh|kph|kts?|knots)\b/gi)) if (['start', 'gate'].includes(thema(m.index))) nimm('startV', +m[1] * (/^k(t|n)/i.test(m[2]) ? 1.852 : 1));
+      for (const m of z.matchAll(/(?<![\d.,:])([01]?\d|2[0-3])([:.])([0-5]\d)(?![\d:]|\s*k?m\b|\.\d|\s*mhz)\s*(utc|z\b)?/gi)) {
+        if (m[2] === '.' && +m[3] <= 12 && z[m.index + m[1].length + 3] === '.') continue; // Datum wie 13.07.
+        const t = thema(m.index); if (t && !['ziel', 'release'].includes(t)) nimm('t_' + t, +m[1] + m[3] / 60, {utc: !!m[4]});
+      }
+      for (const m of z.matchAll(/(?<!\d)([01]\d|2[0-3])([0-5]\d)\s*(uhr|lt|loc(?:al)?|h|utc|z)\b/gi)) { const t = thema(m.index); if (t && !['ziel', 'release'].includes(t)) nimm('t_' + t, +m[1] + m[2] / 60, {utc: /^(utc|z)$/i.test(m[3])}); }
+      for (const m of z.matchAll(/(?<!\d)1[1-3]\d[.,]\d{2,3}(?!\d)/g)) nimm('freq', m[0].replace(',', '.'));
+      for (const m of z.matchAll(/qnh\D{0,3}(\d{3,4})(?!\d)/gi)) if (+m[1] > 900 && +m[1] < 1100) nimm('qnh', +m[1]);
+    }
+    const da = new Set(); return o.filter(q => { const s = [q.k, typeof q.v === 'number' ? q.v.toFixed(2) : q.v, q.ref, q.utc].join(); return !da.has(s) && da.add(s); });
+  }
+
+  const hm = t => { const m = Math.round(t * 60); return `${m / 60 | 0}:${String(m % 60).padStart(2, '0')}`; }, f0 = x => Math.round(x).toLocaleString('de-DE'), km = x => x.toLocaleString('de-DE', {maximumFractionDigits: 1}), hr = r => r === 'msl' ? 'über NN' : r === 'agl' ? 'über Platz' : ', Bezug nicht genannt';
+  function vorgaben(T) { // je Zeile: Werte mit Herkunft; streit, wenn Daten und Text nicht zusammenpassen
+    const X = text(T), Z = T.route.at(-1), o = [], zeile = (n, daten, k, zeig, nah, pflicht) => {
+      const L = k ? X.filter(q => q.k === k) : [], gleich = q => daten != null && !q.utc && q.ref !== 'agl' && Math.abs(q.v - daten) <= nah, W = [...(daten == null ? [] : [{t: zeig({v: daten, ref: 'msl', d: true}), q: 'daten', auch: L.some(gleich)}]), ...L.filter(q => !gleich(q)).map(q => ({t: zeig(q), q: 'text', z: q.z}))];
+      const streit = daten != null && L.some(q => !q.utc && q.ref !== 'agl' && !gleich(q)); if (W.length || pflicht) o.push({n, w: W, streit});
+    }, zeit = q => `${hm(q.v)}${q.utc ? ' UTC' : ' Uhr'}`, hoch = q => `${f0(q.v)} m ${hr(q.ref)}`.replace(' ,', ',');
+    zeile('Startbereitschaft', null, 't_bereit', zeit, 0, true); zeile('Erster Start', null, 't_launch', zeit); zeile('Abflugöffnung', T.offen, 't_gate', zeit, .02, true); zeile('Weitere Startzeit', null, 't_start', zeit); zeile('Briefing', null, 't_briefing', zeit);
+    zeile('Höchste Abflughöhe', T.warn.startH, 'startH', hoch, 5); zeile('Höchstes Tempo beim Abflug', T.warn.startV && T.warn.startV * 3.6, 'startV', q => `${f0(q.v)} km/h über Grund`.replace(' über Grund', q.d ? ' über Grund' : ''), 2);
+    zeile('Zielkreis', Z && !Z.linie && Z.r1 ? Z.r1 / 1000 : null, 'zielR', q => `Radius ${km(q.v)} km`, .1); zeile('Mindesthöhe im Ziel', T.warn.zielMin, 'zielH', hoch, 5, true); zeile('Höchste Höhe im Ziel', T.warn.zielMax, null, hoch); zeile('Höchste Flughöhe', T.warn.maxH, null, hoch);
+    zeile('Mindestzeit', T.dauer, null, q => `${hm(q.v / 3600)} Std.`); zeile('QNH', T.qnh, 'qnh', q => `${Math.round(q.v)} hPa`, 1); zeile('Funk', null, 'freq', q => `${q.v.replace('.', ',')} MHz`); zeile('Späteste Landung', null, 't_landung', zeit);
+    if (T.takt) o.push({n: 'Startintervall', w: [{t: `${km(T.takt / 60)} Minuten${T.taktN ? `, ${T.taktN} Mal` : ''}`, q: 'daten'}]});
+    if (/PEV/i.test(T.tag || '')) { const g = k => new RegExp(k + '=(\\d+)', 'i').exec(T.tag)?.[1]; o.push({n: 'Start mit Ereignistaste (PEV)', w: [{t: `Wartezeit ${g('PEVWaitTime') || '?'} Minuten, Startfenster ${g('PEVStartWindow') || '?'} Minuten`, q: 'daten'}]}); }
+    if (T.aus.length) o.push({n: 'Für diese Aufgabe ausgenommene Lufträume', w: [{t: T.aus.join(', '), q: 'daten'}]});
+    return o;
+  }
+  const starthoehe = T => T.warn.startH || text(T).find(q => q.k === 'startH' && q.ref === 'msl')?.v || null;
+  function zielhoehe(T) { // {v, ref, q}: ref null, wenn der Text den Bezug nicht nennt
+    const L = text(T).filter(q => q.k === 'zielH'); if (T.warn.zielMin) { const h = Math.max(...L.filter(q => q.ref !== 'agl').map(q => q.v), 0); return h > T.warn.zielMin + 5 ? {v: Math.round(h), ref: 'msl', q: 'streit'} : {v: Math.round(T.warn.zielMin), ref: 'msl', q: 'daten'}; } return L.length ? {v: Math.round(L[0].v), ref: L[0].ref, q: 'text', mehr: L.length > 1} : null;
+  }
+
+  // Sektoren. Die Mittellinie zeigt zum Wendepunkt, der Sektor liegt dahinter
+  const kurs = (p, q) => (Math.atan2((q[1] - p[1]) * Math.cos((p[0] + q[0]) / 2 / G), q[0] - p[0]) * G + 360) % 360, LL = p => [p.lat, p.lon], ab = (a, b) => Math.abs((a - b + 540) % 360 - 180);
+  function mitte(R, i) { // Richtung, in der der Sektor vom Punkt aus liegt
+    const p = LL(R[i]), v = R[i - 1] && kurs(LL(R[i - 1]), p), n = R[i + 1] && kurs(LL(R[i + 1]), p), s = R[i].stil;
+    if (s === 'fixed') return (R[i].a12 + 180) % 360; if (s === 'next' && n != null) return n; if (s === 'previous' && v != null) return v; if (s === 'start' && i) return kurs(LL(R[0]), p);
+    if (v == null || n == null) return v ?? n ?? 0; const x = Math.sin(v / G) + Math.sin(n / G), y = Math.cos(v / G) + Math.cos(n / G); return Math.hypot(x, y) < .02 ? (v + 90) % 360 : (Math.atan2(x, y) * G + 360) % 360;
+  }
+  const drin = (p, m, r, b) => r <= p.r2 && ab(b, m) <= p.a2 + .01 || r >= p.r2 && r <= p.r1 && ab(b, m) <= p.a1 + .01;
+  function umriss(R, i) { // Linien und Flächen für die Karte als Punktlisten
+    const p = R[i], c = LL(p), m = mitte(R, i); if (!p.r1) return []; if (p.linie) return [{linie: true, p: [C.move(c, m - 90, p.r1 / 1000), C.move(c, m + 90, p.r1 / 1000)]}];
+    const bogen = (r, a) => { const n = Math.max(6, Math.ceil(a / 6)), o = []; for (let k = -n; k <= n; k++) o.push(C.move(c, m + a * k / n, r / 1000)); return o; }, o = [], voll = p.a1 >= 179.5;
+    if (p.a1) o.push({p: voll ? bogen(p.r1, 180) : [...bogen(p.r1, p.a1), ...(p.r2 ? bogen(p.r2, p.a1).reverse() : [c])]}); if (p.r2 && p.a2 && !(voll && p.a2 >= 179.5)) o.push({p: p.a2 >= 179.5 ? bogen(p.r2, 180) : [...bogen(p.r2, p.a2), c]}); return o;
+  }
+  function form(p) { if (!p.r1) return 'ohne Angabe'; if (p.linie) return `Linie, ${km(2 * p.r1 / 1000)} km breit`; const a = x => x >= 179.5 ? 'Kreis' : `Sektor ${f0(2 * x)}°`; return `${a(p.a1)}, Radius ${p.r2 && p.a1 < 179.5 && !p.a2 ? `${km(p.r2 / 1000)} bis ` : ''}${km(p.r1 / 1000)} km${p.r2 && p.a2 ? `, innen ${a(p.a2)} ${km(p.r2 / 1000)} km` : ''}`; }
+
+  // Durchrechnen ab der Abflugöffnung alle 15 Minuten
+  function sweep(Fs, d, pts, set, offen) {
+    const o = [], a = Math.max(9, offen ?? 9), Z = [a]; for (let t = Math.ceil(a * 4 + .01) / 4; t <= 17; t += .25) Z.push(t); for (const t0 of Z) o.push({t0, r: Fs.map(F => C.fly(F, d, pts, t0, set, true))}); return o;
+  }
+  const sc = x => Math.min(...x.r.map(r => r.v)), spaet = x => Math.max(...x.r.map(r => r.t));
+  function abflug(sw, bis) { // bester Abflug und die Zeiten daneben, die fast gleich gut sind
+    const ok = x => x.r.every(r => r.ok && r.t <= bis); let k = -1; sw.forEach((x, i) => { if (ok(x) && (k < 0 || sc(x) > sc(sw[k]) + .05)) k = i; }); if (k < 0) return null;
+    let a = k, b = k; const gut = x => ok(x) && sc(x) >= GUT * sc(sw[k]); while (sw[a - 1] && gut(sw[a - 1])) a--; while (sw[b + 1] && gut(sw[b + 1])) b++; let l = k; while (sw[l + 1] && ok(sw[l + 1])) l++; const w = sw[l + 1], n = w?.r.findIndex(r => !r.ok || r.t > bis);
+    return {x: sw[k], von: sw[a].t0, bis: sw[b].t0, letzter: sw[l].t0, danach: w && {t0: w.t0, m: n, r: w.r[n]}};
+  }
+
+  /* Sektorenaufgabe: ein Regler s schiebt die Wendepunkte in allen Sektoren gemeinsam vom kürzesten (0) zum weitesten Weg (1).
+     Gesucht ist je Modell das s, bei dem die Flugzeit die Mindestzeit plus Puffer trifft. Der Vorschlag nimmt das kürzere der Modelle */
+  function felder(R) {
+    return R.map((p, i) => {
+      if (!i || i === R.length - 1 || !p.r1 || p.linie) return null; const c = LL(p), m = mitte(R, i), L = [];
+      for (let k = 0; k <= 12; k++) for (let b = 0; b < (k ? 72 : 1); b++) { const r = p.r1 * k / 12; if (!k ? p.r2 && !p.a2 : !drin(p, m, r, b * 5)) continue; L.push(C.move(c, b * 5, r / 1000)); } if (!L.length) return null;
+      const weg = (q, v, n) => C.dist(v, q) + C.dist(q, n); return {L, weg};
+    });
+  }
+  function lage(R, F, s) { // Wendepunkte bei Reglerstellung s
+    const pts = R.map(LL), P = F.P ||= [0, 1].map(e => { const q = R.map(LL); for (let n = 0; n < 4; n++) F.forEach((f, i) => { if (!f) return; let b = null, bw = 0; for (const x of f.L) { const w = f.weg(x, q[i - 1], q[i + 1]); if (b == null || (e ? w > bw + 1e-6 : w < bw - 1e-6)) { b = x; bw = w; } } q[i] = b; }); return q; });
+    F.forEach((f, i) => { if (!f) return; const a = P[0][i], b = P[1][i], z = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s]; let n = null, nw = 1e9; for (const x of f.L) { const w = C.dist(x, z); if (w < nw) { nw = w; n = x; } } const r = R[i], abst = C.dist(LL(r), z) * 1000; pts[i] = drin(r, mitte(R, i), abst, kurs(LL(r), z)) ? z : n; }); return pts;
+  }
+  const laenge = p => p.slice(1).reduce((s, q, i) => s + C.dist(p[i], q), 0);
+  function aat(Fs, d, R, set, offen, bis, dauer) {
+    const F = felder(R), N = 12, t = dauer / 3600, soll = t + PUFFER, S = [], V = []; for (let k = 0; k <= N; k++) { const pts = lage(R, F, k / N); S.push({s: k / N, pts, km: laenge(pts), sw: sweep(Fs, d, pts, set, offen)}); }
+    const o = {min: S[0].km, max: S[N].km, t, soll}; let best = null;
+    S[0].sw.forEach((_, z) => {
+      const je = Fs.map((_, m) => { let k = -1; for (let i = 0; i <= N; i++) { const r = S[i].sw[z].r[m]; if (r.ok && r.t <= bis && r.dur <= soll) k = i; } const r0 = S[0].sw[z].r[m];
+        if (k < 0) return r0.ok && r0.t <= bis ? {s: 0, art: 'lang', km: S[0].km, v: S[0].km / r0.dur} : null; const a = S[k].sw[z].r[m]; if (k === N) return {s: 1, art: a.dur < t ? 'kurz' : 'passt', km: S[N].km, v: S[N].km / Math.max(t, a.dur)};
+        const b = S[k + 1].sw[z].r[m], f = b.ok && b.t <= bis && b.dur > a.dur ? Math.min(1, (soll - a.dur) / (b.dur - a.dur)) : 0, km = S[k].km + f * (S[k + 1].km - S[k].km), dur = a.dur + f * ((b.dur || a.dur) - a.dur); return {s: S[k].s + f / N, art: dur < t ? 'ende' : 'passt', km, v: km / Math.max(t, dur)}; });
+      if (je.some(x => !x)) return; const v = Math.min(...je.map(x => x.v)); V.push([z, v]); if (!best || v > best.v + .05) best = {v, z, t0: S[0].sw[z].t0, je};
+    });
+    if (!best) return {...o, geht: false, pts: S[0].pts, sw: S[0].sw}; const M = new Map(V), gut = z => M.get(z) >= GUT * best.v; let a = best.z, e = best.z; while (gut(a - 1)) a--; while (gut(e + 1)) e++;
+    const s = Math.min(...best.je.map(x => x.s)), pts = lage(R, F, s);
+    return {...o, geht: true, je: best.je, t0: best.t0, von: S[0].sw[a].t0, bis: S[0].sw[e].t0, s, pts, km: laenge(pts), x: {t0: best.t0, r: Fs.map(f => C.fly(f, d, pts, best.t0, set, true))}, tiefe: R.map((p, i) => F[i] && {i, km: C.dist(LL(p), pts[i]), kurs: kurs(LL(p), pts[i])})};
+  }
+
+  /* Endanflug rückwärts vom Ziel: Polare des Flugzeugs, Fahrt nach MacCready mc, Wind des Modells, ohne Auf- und Abwinde.
+     zh: Zielhöhe über NN am Rand des Zielkreises. Gibt die nötige Höhe je Entfernung und den Punkt, ab dem die gerechnete Arbeitshöhe reicht */
+  function endanflug(F, d, pts, r, set, zh, ring, mc, gf = 1) { // gf: Anteil der Polare, mit dem gerechnet wird
+    const P = C.perf(set), L = r.log, ges = L.at(-1)[0]; let v = 0, bw = 1e9; for (let x = 70; x <= 230; x++) { const w = (mc + P.sink(x)) / x; if (w < bw) { bw = w; v = x; } }
+    const ecke = [0]; for (let i = 1; i < pts.length; i++) ecke.push(ecke[i - 1] + C.dist(pts[i - 1], pts[i])); let h = zh, frei = 1e9, freiAt = 0, ab = null, zu = false; const T = F.terrain, o = [{e: 0, h, hi: 0}], tief = P.sink(v) / gf;
+    for (let i = L.length - 1; i > 0; i--) {
+      const q = L[i], a = L[i - 1][0], e = ges - q[0], ds = q[0] - a, l = Math.max(1, ecke.findIndex(x => x >= q[0] - .1)), k = kurs(pts[l - 1], pts[l]) / G, w = C.at(F, d, Math.min(q[1], F.h0 + F.nh - 1), q[6], q[7]) || [0, 0, 0, 0], al = w[2] * Math.sin(k) + w[3] * Math.cos(k), cr = w[2] * Math.cos(k) - w[3] * Math.sin(k), g = al + Math.sqrt(Math.max(0, v * v - cr * cr)); if (g < 25) break;
+      h += Math.max(0, ds - Math.max(0, ring - e)) / g * 3600 * tief; const E = e + ds, p = L[i - 1], c = T ? C.cell(T, p[6], p[7]) : -1, hi = c >= 0 ? T.hi[c] * 20 : 0; if (!zu && E > ring && h - hi < frei) { frei = h - hi; freiAt = E; }
+      if (!zu) { if (p[3] >= h) ab = {e: E, h, t: p[1], da: p[3]}; else zu = true; } o.push({e: E, h, hi}); if (E > 90) break;
+    }
+    const bei = e => { const i = o.findIndex(q => q.e >= e); if (i < 1) return null; const a = o[i - 1], b = o[i]; return a.h + (b.h - a.h) * (e - a.e) / (b.e - a.e); }; return {v, gz: v / 3.6 / tief, bei, ab, frei: ab ? frei : null, freiAt, bis: o.at(-1).e};
+  }
+
+  /* Änderungen: verglichen wird, was der Pilot zuletzt bestätigt hat */
+  const merk = T => ({v: T.version, st: T.status, d: T.dauer, o: T.offen, n: [T.notes, T.info, T.fuss].map(s => (s || '').replace(/\s+/g, ' ').trim()).join('|'), w: T.warn, a: T.aus.join(), t: T.tag || '', p: T.route.map(p => [p.name, +p.lat.toFixed(4), +p.lon.toFixed(4), p.r1, p.r2, Math.round(p.a1), Math.round(p.a2), p.linie, p.stil, Math.round(p.a12)])});
+  function unterschied(a, b) {
+    const o = [], g = (x, y) => JSON.stringify(x) === JSON.stringify(y); if (!a) return o; if (a.st !== b.st && b.st === 'cancelled') o.push('Die Aufgabe ist abgesagt.');
+    const na = a.p.map(p => p[0]), nb = b.p.map(p => p[0]); if (!g(na, nb)) o.push(`Wendepunkte: vorher ${na.join(', ') || 'keine'}, jetzt ${nb.join(', ') || 'keine'}.`); else for (let i = 0; i < a.p.length; i++) { if (!g(a.p[i].slice(1, 3), b.p[i].slice(1, 3))) o.push(`${nb[i]}: andere Koordinaten.`); if (!g(a.p[i].slice(3), b.p[i].slice(3))) o.push(`${nb[i]}: anderer Sektor.`); }
+    if (a.d !== b.d) o.push(`Mindestzeit: vorher ${a.d ? hm(a.d / 3600) : 'keine'}, jetzt ${b.d ? hm(b.d / 3600) : 'keine'}.`); if (a.o !== b.o) o.push(`Abflugöffnung: vorher ${a.o == null ? 'keine' : hm(a.o)}, jetzt ${b.o == null ? 'keine' : hm(b.o)}.`);
+    const W = {maxH: ['Höchste Flughöhe', 'm'], zielMin: ['Mindesthöhe im Ziel', 'm'], zielMax: ['Höchste Höhe im Ziel', 'm'], startH: ['Höchste Abflughöhe', 'm'], startV: ['Höchstes Tempo beim Abflug', 'km/h']}, z = (k, v) => v == null ? 'keine' : `${f0(k === 'startV' ? v * 3.6 : v)} ${W[k][1]}`; for (const k in W) if (a.w[k] !== b.w[k]) o.push(`${W[k][0]}: vorher ${z(k, a.w[k])}, jetzt ${z(k, b.w[k])}.`);
+    if (a.a !== b.a) o.push('Andere ausgenommene Lufträume.'); if (a.t !== b.t) o.push('Andere Startoptionen.'); if (a.n !== b.n) o.push('Die Anmerkungen haben sich geändert.'); if (!o.length && a.v !== b.v) o.push('Neue Version, die hier gezeigten Angaben sind gleich geblieben.'); return o;
+  }
+  const heute = tz => { try { return new Date().toLocaleDateString('sv-SE', {timeZone: tz}); } catch { return new Date().toLocaleDateString('sv-SE'); } };
+  return {lies, text, vorgaben, zielhoehe, starthoehe, mitte, umriss, form, sweep, abflug, aat, endanflug, merk, unterschied, laenge, kurs, heute, spaet, sc, LL, GUT, PUFFER};
+})();
+if (typeof module !== 'undefined') module.exports = Wettbewerb;

@@ -12,6 +12,7 @@ App für Segelflieger: Entscheidungsbriefing aus sechs Wettermodellen. Je Zeitpu
 - `daten/karte.py` schreibt die Orientierungskarte `web/karte-<gebiet>.json` (Orte, Straßen, Gewässer, Grenzen), `web/grundkarte.js` zeichnet sie, `web/karte.js` macht Karten zoombar.
 - Gebiete stehen in `daten/gebiet.py`. Neben Europa gibt es das Testgebiet Namibia mit eigenem Raster, höheren Druckflächen und nur ICON, ECMWF und GFS. Gelände und Karte je Gebiet: `SEGEL_GEBIET=namibia python3 daten/gelaende.py` und `… daten/karte.py`.
 - `daten/luftraum.py` holt die Lufträume von openAIP nach `web/luftraum.json`, `daten/landewiesen.py` liest CUPX-Dateien aus dem Ordner `landewiesen` neben diesem Projekt nach `web/landewiesen.json`. Beide Dateien sind nicht eingecheckt. `web/luftraum.js` rastert und fragt sie ab.
+- `web/wettbewerb.js` liest Aufgaben im Format von SoaringSpot und rechnet Abflug, Sektoren und Endanflug. `daten/soaringspot.py` holt sie, `web/beispiel-wettbewerb.json` ist eine erfundene Beispielaufgabe.
 - `start.command` und `start.py` starten die App auf dem eigenen Rechner.
 
 ## Stand: Entwicklung lokal, nichts online
@@ -28,6 +29,20 @@ Bis die App fertig ist, läuft sie nur auf dem eigenen Rechner. GitHub ist der S
 - `./start.command --luftraum` holt die Lufträume neu, etwa einmal im Monat. `./start.command --landewiesen` liest neue CUPX-Dateien ein.
 
 Vergangene Tage: `.venv/bin/python daten/raster.py web/daten --date 2026-07-11 --days 5`
+
+## Wettbewerbstag und SoaringSpot
+Der Tab nutzt die [offizielle Schnittstelle](http://download.naviter.com/soaringspot/api/public-api-key.html) mit einem persönlichen Schlüssel, nur lesend. Der Schlüssel liegt im Schlüsselbund von macOS, nie im Projektordner:
+
+`security add-generic-password -U -a "$USER" -s segelflug-soaringspot -w` (fragt zweimal verdeckt nach dem Schlüssel)
+
+Abgefragt wird je Adresse höchstens einmal pro Minute, bei offener Seite alle fünf Minuten. Noch nicht mit einem echten Schlüssel getestet.
+
+Getroffene Annahmen, alle leicht änderbar:
+- Abflug alle 15 Minuten ab der Abflugöffnung. Zeiten bis 3 % unter dem besten Schnitt gelten als gleich gut (`GUT` in `web/wettbewerb.js`). Es zählt das vorsichtigere Modell.
+- Sektorenaufgabe: Ziel sind fünf Minuten über der Mindestzeit (`PUFFER`), alle Sektoren werden gleichmäßig genutzt.
+- Endanflug: Polare, MacCready aus dem Steigen am Ende, Wind des langsameren Modells. „Vorsichtig“ heißt 70 % der Gleitzahl.
+- Zielhöhe: Aufgabendaten vor Text. Nennt der Text mehr, gilt der größere Wert. Ohne Bezug gilt sie über Platz, ohne Angabe 200 m über Platz.
+- Renntage werden von Punktmitte zu Punktmitte gerechnet. Die ausgenommenen Lufträume und die Luftraumdatei des Wettbewerbs fließen nicht in die Rechnung ein.
 
 ## Datenschutz
 IGC-Dateien und Einstellungen bleiben im Browser. Keine Flugdaten, Schlüssel oder persönlichen Angaben einchecken. Auch die Landewiesen nicht: Die Weitergabe ist nicht geklärt.
