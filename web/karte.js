@@ -10,6 +10,8 @@ const Karte = (() => {
     for (const q of el.querySelectorAll('[data-w]')) q.setAttribute('stroke-width', q.dataset.w * g);
     for (const q of el.querySelectorAll('[data-dash]')) q.setAttribute('stroke-dasharray', q.dataset.dash.split(' ').map(x => x * g).join(' '));
     for (const q of el.querySelectorAll('[data-r]')) q.setAttribute('r', q.dataset.r * Math.sqrt(k) * g / k);
+    for (const q of el.querySelectorAll('[data-ab]')) q.style.display = k <= +q.dataset.ab ? '' : 'none';
+    const ort = el.querySelector('.ort'); if (ort && v.kand) ort.innerHTML = Grund.schrift(v, g, el.clientWidth || v.W);
     el.style.touchAction = k < .999 && v.selbst ? 'none' : 'pan-y'; el.style.cursor = k < .999 ? 'grab' : '';
     const b = v.box; b.querySelector('[data-z=aus]').disabled = k > .999; b.querySelector('[data-z=ein]').disabled = k <= 1 / MAX + 1e-6;
     b.querySelector('[data-z=alles]').disabled = k > .999; b.querySelector('.kt').textContent = `Norden oben, Ausschnitt rund ${rund(v.kx * k)} × ${rund(v.ky * k)} km`;

@@ -9,6 +9,8 @@ App für Segelflieger: Entscheidungsbriefing aus sechs Wettermodellen. Je Zeitpu
 - `daten/raster.py` rechnet die Wetterdaten nach `web/daten/` (nicht eingecheckt), `daten/modelle.py` liest die Modelle, `daten/gebiet.py` legt das Raster fest.
 - `daten/plaetze.json`: Plätze mit eigener Rechnung am nächsten Gitterpunkt. Alle anderen werden aus dem 30-km-Raster gemittelt. Ein Platz mehr ist eine Zeile mehr, `id` nur aus Kleinbuchstaben und Ziffern.
 - `web/gelaende/` und `daten/land.txt` ändern sich nur mit dem Raster: `python3 daten/gelaende.py`.
+- `daten/karte.py` schreibt die Orientierungskarte `web/karte-<gebiet>.json` (Orte, Straßen, Gewässer, Grenzen), `web/grundkarte.js` zeichnet sie, `web/karte.js` macht Karten zoombar.
+- Gebiete stehen in `daten/gebiet.py`. Neben Europa gibt es das Testgebiet Namibia mit eigenem Raster, höheren Druckflächen und nur ICON, ECMWF und GFS. Gelände und Karte je Gebiet: `SEGEL_GEBIET=namibia python3 daten/gelaende.py` und `… daten/karte.py`.
 - `daten/luftraum.py` holt die Lufträume von openAIP nach `web/luftraum.json`, `daten/landewiesen.py` liest CUPX-Dateien aus dem Ordner `landewiesen` neben diesem Projekt nach `web/landewiesen.json`. Beide Dateien sind nicht eingecheckt. `web/luftraum.js` rastert und fragt sie ab.
 - `start.command` und `start.py` starten die App auf dem eigenen Rechner.
 
@@ -22,6 +24,7 @@ Bis die App fertig ist, läuft sie nur auf dem eigenen Rechner. GitHub ist der S
 - Die App liegt unter http://127.0.0.1:8765/ und ist nur auf diesem Rechner erreichbar.
 - Wetterdaten werden nie von selbst gerechnet. Zum Entwickeln genügen die Rückblicke Dinslaken und Alpen.
 - `./start.command --neu` rechnet aktuelle Daten, das dauert bis zu 40 Minuten.
+- `./start.command --neu --gebiet namibia` rechnet nur das Testgebiet Namibia.
 - `./start.command --luftraum` holt die Lufträume neu, etwa einmal im Monat. `./start.command --landewiesen` liest neue CUPX-Dateien ein.
 
 Vergangene Tage: `.venv/bin/python daten/raster.py web/daten --date 2026-07-11 --days 5`
@@ -31,7 +34,7 @@ IGC-Dateien und Einstellungen bleiben im Browser. Keine Flugdaten, Schlüssel od
 
 ## Quellen
 - Modelldaten: [Open-Meteo](https://open-meteo.com/) Open Data auf AWS (CC BY 4.0), aus DWD ICON, Météo-France AROME, ECMWF IFS und NOAA GFS, weiterverarbeitet.
-- Gelände: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen). Flugplätze: [OurAirports](https://ourairports.com/data/).
+- Gelände: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen). Orientierungskarte: [Natural Earth](https://www.naturalearthdata.com/) (gemeinfrei) und [GeoNames](https://www.geonames.org/) (CC BY 4.0). Flugplätze: [OurAirports](https://ourairports.com/data/).
 - Lufträume: [openAIP](https://www.openaip.net/), CC BY-NC 4.0, nur nicht kommerziell. Landewiesen: [landewiesen.streckenflug.at](https://landewiesen.streckenflug.at/).
 - `web/gliders.js` ist aus dem Polarenspeicher von [XCSoar](https://github.com/XCSoar/XCSoar) abgeleitet, das unter GPL-2.0-or-later steht.
 - Schrift: Barlow, SIL Open Font License, siehe `web/schrift/`.

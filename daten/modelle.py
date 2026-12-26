@@ -18,6 +18,9 @@ M = {
  'ecmwf':   ('ecmwf_ifs025',)*2 + (None, 104, 3, 240, [1000, 925, 850, 700, 600], [925, 850]),
  'gfs':     ('ncep_gfs025',)*2 + ('ncep_gfs013', 481, 1, 240, [950, 925, 900, 850, 800, 750, 700, 600], [925, 850]),
 }
+# Hochland mit sehr hoher Thermik: Druckflächen bis 400 hPa (rund 7.500 m) und Wind in der dortigen Arbeitshöhe, denn 925 hPa liegt unter dem Boden
+HOCH = {'icon': ([900, 850, 800, 700, 600, 500, 400], [800, 700, 600]), 'ecmwf': ([850, 700, 600, 500, 400], [850, 700, 600]), 'gfs': ([900, 850, 800, 750, 700, 650, 600, 550, 500, 450, 400], [800, 700, 600])}
+if os.environ.get('SEGEL_GEBIET') == 'namibia': M.update({m: M[m][:6] + HOCH[m] for m in HOCH})
 _R, _G, _META = {}, {}, {}
 def opn(p):
     if p not in _R:

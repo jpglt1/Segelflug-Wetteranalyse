@@ -6,6 +6,7 @@ abgleich*
 .env*
 web/daten.neu/
 web/daten.alt/
+web/daten-*/
 .venv/
 .DS_Store
 web/luftraum.json

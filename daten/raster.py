@@ -4,7 +4,7 @@ Aufruf: python3 daten/raster.py AUSGABE [--date JJJJ-MM-TT --days N] [--bbox la0
   s/<j>_<i>.json        Streckenfeld (ICON, ECMWF), Kachel aus 12 x 12 Punkten, 5 Tage
   p/<j>_<i>.json        Modellvergleich (alle Modelle), Kachel aus 6 x 6 Punkten plus Überlappung, 7 Tage
   o/<id>.json           Modellvergleich genau am Flugplatz (daten/plaetze.json)
-Stunden sind UTC. Werte sind Bytes: climb 0,05 m/s, top 20 m, Wind und Böen 1 km/h, rain 0,1 mm, cape 20 J/kg, Wolken low/mid/high 1 %, cu 1 = Cumulus möglich, 255 = fehlt."""
+Stunden sind UTC. Werte sind Bytes: climb 0,05 m/s, top 20 m (Namibia 30 m, siehe tope), Wind und Böen 1 km/h, rain 0,1 mm, cape 20 J/kg, Wolken low/mid/high 1 %, cu 1 = Cumulus möglich, 255 = fehlt."""
 import argparse, datetime as dt, json, os, sys, time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import multiprocessing as mp
@@ -14,7 +14,7 @@ import modelle
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 H0, NH, TAGE, FTAGE = 4, 18, 7, 5       # 4 bis 21 Uhr UTC
-SKALA = dict(climb=20, top=.05, ws=1, gust=1, rain=10, cape=.05, low=1, mid=1, high=1, cu=1)
+SKALA = dict(climb=20, top=1 / G['tope'], ws=1, gust=1, rain=10, cape=.05, low=1, mid=1, high=1, cu=1)
 QUELLE = dict(climb='climb', top='top', ws='bl', gust='g10', rain='rain', cape='cape', low='low', mid='mid', high='high', cu='cu')
 
 def rechne(a):
@@ -38,11 +38,11 @@ def main():
     nd, fd = a.days, min(a.days, FTAGE); tage = [(d0 + dt.timedelta(i)).isoformat() for i in range(nd)]
     rows = np.array([24 * d + H0 + h for d in range(nd) for h in range(NH)]); T1 = T0 + int(rows[-1]) + 1
 
-    land = np.array([[c == '#' for c in z] for z in open(f'{HIER}/land.txt').read().split()])
+    land = np.array([[c == '#' for c in z] for z in open(f"{HIER}/{G['land']}").read().split()]) if G['land'] else np.ones((NLA, NLO), bool)
     gy, gx = np.meshgrid(lats, lons, indexing='ij')
     if a.bbox:
         b = [float(x) for x in a.bbox.split(',')]; land &= (gy >= b[0]) & (gy <= b[1]) & (gx >= b[2]) & (gx <= b[3])
-    orte = json.load(open(f'{HIER}/plaetze.json'))
+    orte = json.load(open(f"{HIER}/{G['orte']}"))
     if a.bbox: orte = [o for o in orte if b[0] <= o['lat'] <= b[1] and b[2] <= o['lon'] <= b[3]]
     P = np.nonzero(land.ravel())[0]
     la = np.r_[gy.ravel()[P], [o['lat'] for o in orte]]; lo = np.r_[gx.ravel()[P], [o['lon'] for o in orte]]
@@ -52,11 +52,11 @@ def main():
     res = {}
     with ThreadPoolExecutor(3) as ex:
         def stufe(mids, ratio): res.update({m: r for m, r in zip(mids, ex.map(sicher, [(m, la, lo, T0, T1, bool(a.date), ratio) for m in mids])) if r})
-        stufe(['icon_eu', 'icon', 'icon_d2'], None)
+        stufe(G['icon'], None)
         ratio = np.full((len(la), T1 - T0), np.nan)
         for m in ('icon_eu', 'icon'):
             if m in res: ratio = np.where(np.isfinite(ratio), ratio, res[m]['ratio'])
-        stufe(['arome', 'ecmwf', 'gfs'], np.where(np.isfinite(ratio), ratio, .25))
+        stufe(G['rest'], np.where(np.isfinite(ratio), ratio, .25))
 
     anteil = {m: float(np.isfinite(r['climb'][:, rows[:fd * NH]]).mean()) for m, r in res.items()}
     print('Anteil gültiger Werte, Tage 1 bis 5:', {m: round(x, 2) for m, x in anteil.items()}, flush=True)
@@ -80,7 +80,7 @@ def main():
         for i in range(0, NLO, KACHEL):
             s = np.s_[j:j + KACHEL, i:i + KACHEL]
             if not land[s].any(): continue
-            dump({m: dict(zs=[int(round(z / 10)) * 10 for z in f['zs'][s].ravel()], climb=modelle.b64(f['climb'][:, *s], 20), top=modelle.b64(f['top'][:, *s], .05),
+            dump({m: dict(zs=[int(round(z / 10)) * 10 for z in f['zs'][s].ravel()], climb=modelle.b64(f['climb'][:, *s], 20), top=modelle.b64(f['top'][:, *s], SKALA['top']),
                           u=modelle.b64(f['u'][:, *s], 1, 127), v=modelle.b64(f['v'][:, *s], 1, 127)) for m, f in F.items()}, f's/{j // KACHEL}_{i // KACHEL}')
 
     V = {m: {k: voll(r[QUELLE[k]], np.nan, rows) for k in SKALA} for m, r in res.items()}
@@ -100,6 +100,6 @@ def main():
         if z.startswith('Etc/'): continue
         if z not in zonen: zonen.append(z)
         zi[p] = zonen.index(z)
-    dump(dict(v=1, generated=int(time.time()), archiv=bool(a.date), days=tage, fd=fd, h0=H0, nh=NH, la0=LA0, dla=DLA, nla=NLA, lo0=LO0, dlo=DLO, nlo=NLO, kachel=KACHEL, kp=KP, fein=FEIN,
+    dump(dict(v=1, gebiet=GEBIET, tope=G['tope'], generated=int(time.time()), archiv=bool(a.date), days=tage, fd=fd, h0=H0, nh=NH, la0=LA0, dla=DLA, nla=NLA, lo0=LO0, dlo=DLO, nlo=NLO, kachel=KACHEL, kp=KP, fein=FEIN,
               felder=list(F), eigen=[m for m, r in res.items() if r['eigen']], init={m: r['init'] for m, r in res.items()}, zonen=zonen, zi=zi.tolist(), orte=orte), 'index')
 if __name__ == '__main__': main()

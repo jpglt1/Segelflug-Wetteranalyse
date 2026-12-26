@@ -1,9 +1,9 @@
 """Startet die App nur auf diesem Rechner. Wetterdaten werden nur mit --neu gerechnet, nie von selbst.
-Aufruf: ./start.command [--neu] [--luftraum] [--landewiesen] [--ohne-browser]"""
+Aufruf: ./start.command [--neu [--gebiet namibia]] [--luftraum] [--landewiesen] [--ohne-browser]"""
 import argparse, functools, http.server, json, os, shutil, subprocess, sys, threading, time, urllib.request, webbrowser
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-WEB = f'{HIER}/web'; DATEN = f'{WEB}/daten'; NEU = f'{WEB}/daten.neu'; ALT = f'{WEB}/daten.alt'
+WEB = f'{HIER}/web'; DATEN = f'{WEB}/daten'
 PORT = 8765                              # fest: Der Browser merkt sich Einstellungen je Adresse
 URL = f'http://127.0.0.1:{PORT}/'
 
@@ -17,14 +17,15 @@ def stand():
         with open(f'{DATEN}/index.json') as f: return json.load(f)
     except (OSError, ValueError): return None
 
-def rechnen():
+def rechnen(gebiet='europa'):
     """Rechnet in einen Nebenordner und tauscht erst nach Erfolg, damit nie halbe Daten angezeigt werden."""
-    shutil.rmtree(NEU, ignore_errors=True)
-    if subprocess.run([sys.executable, f'{HIER}/daten/raster.py', NEU]).returncode or not os.path.exists(f'{NEU}/index.json'):
-        shutil.rmtree(NEU, ignore_errors=True); return False
-    shutil.rmtree(ALT, ignore_errors=True)
-    if os.path.exists(DATEN): os.rename(DATEN, ALT)
-    os.rename(NEU, DATEN); shutil.rmtree(ALT, ignore_errors=True); return True
+    ziel = DATEN if gebiet == 'europa' else f'{DATEN}-{gebiet}'; neu, alt = f'{ziel}.neu', f'{ziel}.alt'
+    shutil.rmtree(neu, ignore_errors=True)
+    if subprocess.run([sys.executable, f'{HIER}/daten/raster.py', neu], env={**os.environ, 'SEGEL_GEBIET': gebiet}).returncode or not os.path.exists(f'{neu}/index.json'):
+        shutil.rmtree(neu, ignore_errors=True); return False
+    shutil.rmtree(alt, ignore_errors=True)
+    if os.path.exists(ziel): os.rename(ziel, alt)
+    os.rename(neu, ziel); shutil.rmtree(alt, ignore_errors=True); return True
 
 def laeuft():
     try:
@@ -34,6 +35,7 @@ def laeuft():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--neu', action='store_true', help='Wetterdaten neu rechnen, dauert bis zu 40 Minuten')
+    ap.add_argument('--gebiet', choices=['europa', 'namibia'], default='europa', help='Gebiet für --neu')
     ap.add_argument('--luftraum', action='store_true', help='Lufträume neu holen, dauert etwa eine halbe Minute')
     ap.add_argument('--landewiesen', action='store_true', help='CUPX-Dateien aus dem Ordner landewiesen einlesen')
     ap.add_argument('--ohne-browser', action='store_true')
@@ -50,7 +52,7 @@ def main():
     try:
         if a.neu:
             print('Neue Wetterdaten werden gerechnet, das dauert bis zu 40 Minuten.', flush=True)
-            if rechnen(): print('Fertig. Lade die Seite im Browser neu.', flush=True)
+            if rechnen(a.gebiet): print('Fertig. Lade die Seite im Browser neu.', flush=True)
             else: print('Die Berechnung ist gescheitert (Internetverbindung?).', 'Vorhandene Daten bleiben erhalten.', flush=True)
         print('Beenden: ctrl+C oder dieses Fenster schließen.', flush=True)
         while True: time.sleep(3600)

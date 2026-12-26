@@ -91,7 +91,7 @@ const Core = (() => {
       if (F.climb[k] === 255) return null;
       r0 += w * F.climb[k]; r1 += w * F.top[k]; r2 += w * F.u[k]; r3 += w * F.v[k]; z += w * (F.zs[p] || 0);
     }
-    buf[0] = r0 / 20; buf[1] = r1 * 20; buf[2] = r2 - 127; buf[3] = r3 - 127; buf[4] = z; return buf;
+    buf[0] = r0 / 20; buf[1] = r1 * (F.tope || 20); buf[2] = r2 - 127; buf[3] = r3 - 127; buf[4] = z; return buf;
   }
   function dist(p, q) { const s = Math.sin((q[0] - p[0]) * R / 2) ** 2 + Math.cos(p[0] * R) * Math.cos(q[0] * R) * Math.sin((q[1] - p[1]) * R / 2) ** 2; return 12742 * Math.asin(Math.sqrt(s)); }
   const move = (p, brg, km) => [p[0] + km * Math.cos(brg * R) / 111.2, p[1] + km * Math.sin(brg * R) / 111.2 / Math.cos((p[0] + km * Math.cos(brg * R) / 222.4) * R)];
