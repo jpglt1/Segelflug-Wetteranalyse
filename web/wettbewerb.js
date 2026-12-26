@@ -7,7 +7,7 @@ const Wettbewerb = (() => {
   const VORTEIL = .03;     // so viel schneller muss eine ungleiche Nutzung der Sektoren in beiden Modellen sein
   const GUT = .97;         // Abflugzeiten bis 3 % unter dem besten Schnitt gelten als gleich gut
   const num = v => { if (v == null || v === '') return null; const n = +v; return Number.isFinite(n) ? n : null; }, pos = v => { const n = num(v); return n > 0 ? n : null; }, ja = v => v === true || v === 'true';
-  const uhrz = s => { const m = /T(\d\d):(\d\d)/.exec(s || ''); return m ? +m[1] + m[2] / 60 : null; };
+  const uhrz = s => { const m = /T(\d\d):(\d\d)/.exec(s || ''); return m && +m[1] + +m[2] ? +m[1] + m[2] / 60 : null; }; // SoaringSpot schreibt 00:00, solange keine Zeit eingetragen ist
 
   function punkt(o) { return {name: String(o.name || 'Punkt'), typ: o.type || 'none', i: num(o.point_index) ?? 0, lat: num(o.latitude) * G, lon: num(o.longitude) * G, elev: num(o.elevation), stil: o.oz_type || 'unknown', r1: num(o.oz_radius1) || 0, r2: num(o.oz_radius2) || 0, a1: (num(o.oz_angle1) || 0) * G, a2: (num(o.oz_angle2) || 0) * G, a12: (num(o.oz_angle12) || 0) * G, maxh: pos(o.oz_max_altitude), linie: ja(o.oz_line), frei: ja(o.oz_move), multi: ja(o.multiple_start)}; }
   function lies(j, xml) { // j: Aufgabe als JSON, xml: Aufgabendatei oder null, wenn noch keine Wendepunkte eingetragen sind
@@ -19,7 +19,7 @@ const Wettbewerb = (() => {
     return {id: String(f('id') ?? j?._links?.self?.href?.split('/').pop() ?? ''), datum: f('task_date'), nr: num(f('task_number')), status: f('result_status'), typ: f('task_type') || 'unknown', name: f('task_name'),
       dist: pos(f('task_distance')), dmin: pos(f('task_distance_min')), dmax: pos(f('task_distance_max')), dauer, aat: !!dauer && (f('task_type') === 'assigned_area' || route.some(p => p.frei)), offen: uhrz(f('no_start')), eintritt: ja(f('start_on_entry')), qnh: pos(f('qnh')),
       notes: f('notes'), info: f('info'), fuss: f('footnote'), aus: (x('excluded_airspaces') || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean), tag: x('tag'), starts: P.filter(p => p.typ === 'start').length, zufall: f('task_type') === 'random_order' || ja(x('random_waypoints')),
-      warn: {maxH: wv('max_altitude'), zielMin: wv('min_finish_altitude'), zielMax: wv('max_finish_altitude'), startH: wv('start_altitude'), startV: wv('start_ground_speed')}, takt: pos(x('start_time_interval')), taktN: pos(x('start_time_interval_count')),
+      warn: {maxH: wv('max_altitude'), zielMin: wv('min_finish_altitude'), zielMax: (v => v < 9999 ? v : null)(wv('max_finish_altitude')), startH: wv('start_altitude'), startV: wv('start_ground_speed')}, takt: pos(x('start_time_interval')), taktN: pos(x('start_time_interval_count')),
       version: num(x('task_version')), log: [...kind(r, 'changelog')?.children || []].map(l => ({v: num(kind(l, 'version')?.textContent), t: kind(l, 'notes')?.textContent?.trim() || '', am: kind(l, 'updated_at')?.textContent?.trim()})), geaendert: x('updated_at'), route};
   }
 
@@ -33,8 +33,9 @@ const Wettbewerb = (() => {
     const o = [], zeilen = [T.notes, T.info, T.fuss].filter(Boolean).join('\n').replace(/<[^>]+>/g, ' ').split(/\r?\n|;\s/).map(s => s.trim()).filter(Boolean);
     for (const z of zeilen) {
       const K = [...z.matchAll(ALLE)].map(m => ({i: m.index, k: Object.keys(m.groups).find(k => m.groups[k])})), thema = i => (K.filter(q => q.i <= i).at(-1) || K[0])?.k, nimm = (k, v, rest) => o.push({k, v, z: z.length > 170 ? z.slice(0, 167) + '…' : z, ...rest});
-      for (const m of z.matchAll(new RegExp(`(?<![\\d.,])(${ZAHL})\\s*(m|ft|meter|feet|fuß)(?![\\w/²])[\\s(]*(a?msl|ü\\.?\\s?nn|nn|qnh(?!\\D{0,3}\\d)|agl|gnd|qfe|über\\s+(?:grund|platz)|above\\s+(?:ground|field|airfield))?`, 'gi'))) {
+      for (const m of z.matchAll(new RegExp(`(?<![\\d.,])(${ZAHL})\\s*(m|ft|meter|feet|fuß)(?![\\w/²])[\\s(]*(a?msl|ü\\.?\\s?nn|nn|qnh(?!\\D{0,3}\\d)|agl|aal|gnd|qfe|über\\s+(?:grund|platz)|above\\s+(?:ground|field|airfield))?`, 'gi'))) {
         const vor = z.slice(Math.max(0, m.index - 16), m.index), t = thema(m.index), wert = ganz(m[1]) * (/^f/i.test(m[2]) ? FT : 1), ref = m[3] ? /msl|nn|qnh/i.test(m[3]) ? 'msl' : 'agl' : null;
+        if (/(^|\s)[-−–]\s?$/.test(vor)) continue; // „Min -100 m“ ist ein Abzug, keine Höhe
         if (!ref && /(radius|ring|kreis|linie|line|circle|cylinder|zylinder|länge|length)\W{0,4}$/i.test(vor)) { if (t === 'ziel') nimm('zielR', wert / 1000); continue; }
         if (t === 'ziel') nimm('zielH', wert, {ref}); else if (t === 'start' || t === 'gate') nimm('startH', wert, {ref});
       }

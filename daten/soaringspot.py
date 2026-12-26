@@ -20,7 +20,7 @@ def schluessel():
     return k
 
 def curl(url, k):                             # Kopfzeile über die Standardeingabe, damit der Schlüssel nicht in der Prozessliste steht
-    r = subprocess.run(['curl', '-sS', '-m', '25', '--proto', '=https', '--max-filesize', '8000000', '-A', 'segelflug-wetterfenster/1.0', '-H', 'Accept: application/hal+json, application/xml', '-w', '\n%{http_code}', '-K', '-', url],
+    r = subprocess.run(['curl', '-sS', '-m', '100', '--proto', '=https', '--max-filesize', '8000000', '-A', 'segelflug-wetterfenster/1.0', '-H', 'Accept: application/hal+json, application/xml', '-w', '\n%{http_code}', '-K', '-', url],
                        input=f'header = "Authorization: Bearer {k}"\n'.encode(), capture_output=True)
     if r.returncode: raise Fehler('offline')
     t, _, code = r.stdout.rpartition(b'\n')
