@@ -34,7 +34,9 @@ Bodenfeuchte: `.venv/bin/python daten/boden.py web/daten/boden.json` holt den le
 
 Schwierige Stellen sind Abschnitte mit mindestens 20 % mehr Zeit je Kilometer als im Mittel der Aufgabe oder ohne nutzbare Thermik. Umwege werden bis 30 km seitlich verglichen und erst ab 2 Minuten Gewinn in jedem Modell vorgeschlagen (`ZAEH`, `UMWEG` in `web/wettbewerb.js`). Die Schwellen sind gesetzt, nicht an Flügen geprüft.
 
-Reihungen sind ein Hinweis ohne Tempozuschlag: Mittelwind in km/h ab 35 mal Thermikhöhe in km (`reihung` in `web/wettbewerb.js`). Für Reihungen durch Winddrehung speichert der nächste Lauf den Wind je Höhe in `s/*.json` unter `wind` (10 m, sonst hPa), die App wertet ihn noch nicht aus.
+Reihungen: Die Windregel (Mittelwind in km/h ab 35 mal Thermikhöhe in km) hat an geflogenen Strecken versagt und ist ausgeschaltet (`REIHUNG` in `web/app.js`). Der nächste Lauf speichert den Wind trotzdem je Höhe in `s/*.json` unter `wind` (10 m, sonst hPa), die App wertet ihn nicht aus.
+
+Schnitt: Der Abzug beim Steigen (`SINK`) ist an Schnitten der freien Strecke aus WeGlide angepasst, nicht an Wettbewerbsschnitten. `fly` rechnet bis zum Ziel mit Kurbeln und kommt in Arbeitshöhe an, der Gewinn aus dem Endanflug steckt nicht im Schnitt. Wettbewerbsschnitte liegen deshalb eher über der Rechnung.
 
 Vergangener Wettbewerbstag aus dem Prognosestand vom Morgen: `.venv/bin/python daten/rueckblick.py web/rueckblick-klix-2026-04-27.json 2026-04-27 51.2739 14.5064 Klix --box 50.3,53.7,12.3,17.1` und Eintrag in `DEMOS` (`web/app.js`). Quelle ist die Single Runs API von Open-Meteo (Läufe ab April 2026). Sie führt weniger Druckflächen als der tägliche Betrieb, die Thermikhöhe von ICON weicht dadurch meist um weniger als 200 m ab, abends auch mehr.
 

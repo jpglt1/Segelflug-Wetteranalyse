@@ -16,12 +16,13 @@ const Boden = (() => {
   const wert = (g, a, la, lo) => { const j = Math.floor((la - g[0]) / g[1]), i = Math.floor((lo - g[3]) / g[4]); if (j < 0 || i < 0 || j >= g[2] || i >= g[5]) return null; const v = a[j * g[5] + i]; return v === 255 ? null : v; };
   const mit = L => L.length ? L.reduce((s, v) => s + v, 0) / L.length : null;
   /* Je Schenkel alle 2 km ein Wert, dazu lange Stücke über Wasser und Feuchtgebieten ab 25 % der Zelle */
-  function schenkel(pts, f) {
+  /* versatz(km) gibt [Breite, Länge] in Grad: Die Quelle liegt luvseitig vom Aufwind, bei halbem Weg nach oben 0,8 mal Wind mal Höhe über Grund durch 2 m/s */
+  function schenkel(pts, f, versatz = () => [0, 0]) {
     const o = []; let km0 = 0;
     for (let l = 1; l < pts.length; l++) {
       const p = pts[l - 1], q = pts[l], D = Core.dist(p, q), n = Math.max(1, Math.round(D / 2)), w = [], s = [], b = [], nass = []; let c = null;
       for (let k = 0; k < n; k++) {
-        const t = (k + .5) / n, la = p[0] + (q[0] - p[0]) * t, lo = p[1] + (q[1] - p[1]) * t, a = W && wert(W.g, W.wald, la, lo), v = W && wert(W.g, W.nass, la, lo), x = f && wert(f.g, f.nfk, la, lo);
+        const t = (k + .5) / n, u = versatz(km0 + D * t), la = p[0] + (q[0] - p[0]) * t + u[0], lo = p[1] + (q[1] - p[1]) * t + u[1], a = W && wert(W.g, W.wald, la, lo), v = W && wert(W.g, W.nass, la, lo), x = f && wert(f.g, f.nfk, la, lo);
         if (a != null) w.push(a); if (x != null) b.push(x);
         if (v != null) { s.push(v); if (v >= 25) { if (!c) nass.push(c = {a: km0 + D * k / n, p: []}); c.b = km0 + D * (k + 1) / n; c.p.push([la, lo]); } else c = null; }
       }
