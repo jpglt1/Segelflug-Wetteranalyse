@@ -42,8 +42,8 @@ async function load() {
   if (my !== seq) return; cur = D; models(D); $('mehr').hidden = $('brief').hidden = $('secGeb').hidden = true;
   phases(); if (!D) {
     $('days').innerHTML = ''; $('secDay').hidden = true; routes = [];
-    if (err) { $('verdict').textContent = 'Keine aktuellen Wetterdaten vorhanden'; $('lead').innerHTML = `${Daten.gebiet(S.place).id === 'namibia' ? 'Für Namibia rechnet ./start.command --neu --gebiet namibia aktuelle Daten. ' : ''}Karte und Strecken erscheinen erst mit Wetterdaten. Zum Ansehen gibt es zwei Rückblicke mit echten Daten aus dem Juli 2026.<br><br><button id="leer1">Rückblick Dinslaken öffnen</button> <button id="leer2">Rückblick Alpen öffnen</button>`; $('leer1').onclick = () => $('bDemo').click(); $('leer2').onclick = () => $('bDemo2').click(); }
-    else { $('verdict').textContent = `${S.place.name} liegt außerhalb des Gebiets`; $('lead').textContent = 'Gerechnet wird von 39° bis 57° Nord und von 7° West bis 22° Ost, also von Mittelspanien bis Dänemark und Westungarn, dazu als Testgebiet Namibia.'; }
+    if (err) { $('band').setAttribute('hidden', ''); $('verdict').textContent = 'Keine aktuellen Wetterdaten vorhanden'; $('lead').innerHTML = `${Daten.gebiet(S.place).id === 'namibia' ? 'Für Namibia rechnet ./start.command --neu --gebiet namibia aktuelle Daten. ' : ''}Karte und Strecken erscheinen erst mit Wetterdaten. Zum Ansehen gibt es zwei Rückblicke mit echten Daten aus dem Juli 2026.<br><br><button id="leer1">Rückblick Dinslaken öffnen</button> <button id="leer2">Rückblick Alpen öffnen</button>`; $('leer1').onclick = () => $('bDemo').click(); $('leer2').onclick = () => $('bDemo2').click(); }
+    else { $('band').setAttribute('hidden', ''); $('verdict').textContent = `${S.place.name} liegt außerhalb des Gebiets`; $('lead').textContent = 'Gerechnet wird von 39° bis 57° Nord und von 7° West bis 22° Ost, also von Mittelspanien bis Dänemark und Westungarn, dazu als Testgebiet Namibia.'; }
     return renderRoutes();
   }
   const today = new Date().toLocaleDateString('sv-SE'); const P = D.point;
@@ -53,8 +53,8 @@ async function load() {
   for (const x of D.list) if (x.c.n < 2 || fern()) x.c.err = null; // die geprüften Abweichungen gelten nur für Deutschland und nicht für ein einzelnes Modell
   // Fern gibt es nur drei weltweite Modelle, ECMWF hängt beim Steigen an ICON: höchstens mittlere Einigkeit
   if (fern()) for (const x of D.list) if (x.c.conf === 'hoch') x.c.conf = 'mittel';
-  if (!D.list.length && S.off.length && Object.keys(P.models).some(m => S.off.includes(m))) { $('days').innerHTML = ''; $('secDay').hidden = $('mehr').hidden = true; cur = null; $('verdict').textContent = 'Die gewählten Modelle liefern hier keine Daten'; $('lead').textContent = 'ICON-D2 und AROME decken nur einen Teil Europas ab. Wähle unten weitere Modelle dazu.'; return renderRoutes(); }
-  if (!D.list.length) { $('days').innerHTML = ''; $('secDay').hidden = $('mehr').hidden = true; cur = null; $('verdict').textContent = 'Die gespeicherte Prognose ist abgelaufen'; $('lead').textContent = 'Aktuelle Daten rechnet ./start.command --neu im Terminal.'; return renderRoutes(); }
+  if (!D.list.length && S.off.length && Object.keys(P.models).some(m => S.off.includes(m))) { $('days').innerHTML = ''; $('secDay').hidden = $('mehr').hidden = true; cur = null; $('band').setAttribute('hidden', ''); $('verdict').textContent = 'Die gewählten Modelle liefern hier keine Daten'; $('lead').textContent = 'ICON-D2 und AROME decken nur einen Teil Europas ab. Wähle unten weitere Modelle dazu.'; return renderRoutes(); }
+  if (!D.list.length) { $('days').innerHTML = ''; $('secDay').hidden = $('mehr').hidden = true; cur = null; $('band').setAttribute('hidden', ''); $('verdict').textContent = 'Die gespeicherte Prognose ist abgelaufen'; $('lead').textContent = 'Aktuelle Daten rechnet ./start.command --neu im Terminal.'; return renderRoutes(); }
   const best = Briefing.rang(D.list).find(x => Briefing.guete(x.c) !== 'schwach'); D.best = best;
   if (!D.list.some(x => x.day === S.day)) S.day = (best || D.list[0]).day;
   render();
@@ -74,7 +74,7 @@ function planStand() { // Zustand der Ansicht am Flugtag
   const n = planWerte(q.pts); return cur.plan = {key, q, ...n, b: schnell(n.sw, n.f), art: !S.live ? 'rueck' : cur.point.generated <= q.gen ? 'gleich' : 'neu', u: Briefing.urteil(q.v, n.v), anders: q.sig !== planSig()};
 }
 const schnell = (sw, f) => { const sc = x => Math.min(...x.r.map(r => r.v)), ok = sw.filter(x => x.r.every(r => r.ok && (!f || r.t <= f.bis))); return ok.sort((a, b) => sc(b) - sc(a))[0]; }; // schnellster Abflug mit Reserve
-const planB = (i, t) => `<span><button data-plan="${i}">${t}</button> <span class="sm" data-planmsg role="status"></span></span>`;
+const planB = (i, t, pri) => `<span><button data-plan="${i}"${pri ? ' class="pri"' : ''}>${t}</button> <span class="sm" data-planmsg role="status"></span></span>`;
 const uhrT = s => new Date(s * 1000).toLocaleString('de-DE', {weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' Uhr';
 // Zeitpunkt: gewählt oder aus dem Abstand zum gewählten Tag
 const ph = () => S.ph || (S.live && cur && dayX() ? Briefing.phase(dayX().c.lead) : 'p3');
@@ -89,10 +89,11 @@ function models(D) {
 const weak = (c, last) => S.off.length ? (c && c.n < 2 ? 'Nur eine Modellfamilie gewählt: Ein Vergleich ist nicht möglich, die Einigkeit sagt hier nichts aus. ' : c && c.n < 3 ? 'Nur zwei Modellfamilien gewählt, das schwächt die Aussage. ' : '') + (last && last < cur.point.days.at(-1) ? `Die gewählten Modelle reichen nur bis ${dayN(last, 'long')}. ` : '') : '';
 const agree = c => c.n < 2 ? 'nicht prüfbar' : c.conf;
 const relia = c => !S.live ? '' : fern() ? 'Fehlerspannen sind für Namibia nicht bekannt. ' : c.err ? `Bei ${c.lead} ${c.lead === 1 ? 'Tag' : 'Tagen'} Vorlauf lag das Potenzial im Test im Mittel ${c.err} km daneben. ` : c.lead > 5 ? 'Für mehr als 5 Tage Vorlauf ist die Treffsicherheit nicht geprüft. ' : '';
+const GN = {gut: 'gut', maessig: 'mäßig', offen: 'uneinig', schwach: 'schwach'};
 function render() {
   const D = cur, P = D.point;
   const mx = Math.max(300, ...D.list.map(x => x.c.km));
-  $('days').innerHTML = D.list.map(x => `<button data-d="${esc(x.day)}" aria-pressed="${x.day === S.day}"><span>${dayN(x.day)} ${dayD(x.day)}</span><span class="bar"><i style="height:${x.c.ok ? 100 * x.c.km / mx : 0}%"></i></span><b>${x.c.ok ? sp(x.c.min, x.c.max) + ' km' : 'keine'}</b><span class="sm">${x.c.ok ? hm(x.c.from) + '–' + hm(x.c.to) : 'Thermik'}</span></button>`).join('');
+  $('days').innerHTML = D.list.map(x => `<button data-d="${esc(x.day)}" aria-pressed="${x.day === S.day}"><span>${dayN(x.day)} ${dayD(x.day)}</span><span class="bar"><i style="height:${x.c.ok ? 100 * x.c.km / mx : 0}%"></i></span><b>${GN[Briefing.guete(x.c)]}</b><span class="sm">${x.c.max >= 50 ? sp(x.c.min, x.c.max) + ' km' : 'keine Thermik'}</span></button>`).join('');
   $('runs').textContent = S.live ? `Berechnet ${new Date(P.generated * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'})}. Modellläufe (UTC): ` + Object.entries(P.models).map(([m, v]) => `${NAMES[m]} ${v.init ? new Date(v.init * 1000).toISOString().slice(8, 13).replace('T', '. ') + ' Uhr' : ''}`).join(', ') : '';
   show();
 }
@@ -118,13 +119,13 @@ function lagebild() {
   let v, warum = [], stufe = c.n < 2 ? 'gering' : c.conf, wie = [], kippt = [], tun = [], knopf = '', wann = lead > 2 ? `${datum(tagVor(x.day, 2))}, abends` : lead === 2 ? `${datum(tagVor(x.day, 1))}, abends` : lead === 1 ? `${datum(x.day)}, früh am Morgen` : null;
   // Warum: höchstens drei Gründe
   const zeit = c.ok && {z: `${f0(c.to - c.from)} Stunden`, t: `nutzbare Thermik, ${hm(c.from)} bis ${hm(c.to)} Uhr`}, hoch = c.ok && {z: `${f0(c.top)} m`, t: 'höchste Arbeitshöhe über NN'}, kraft = c.ok && {z: `${f1(c.best)} m/s`, t: 'mittleres Steigen in der stärksten Stunde'};
-  warum = g === 'offen' ? [c.n < 2 ? {z: '1 Modell', t: 'gewählt, für ein Urteil braucht es mindestens zwei'} : {z: `${km50(c.min)} bis ${km50(c.max)} km`, t: `Tagespotenzial, so weit liegen ${NAMES[lo.m]} und ${NAMES[hi.m]} auseinander`}, zeit, R[0] || hoch]
-    : g === 'schwach' ? [{z: `${zahl} von ${c.n}`, t: 'Modellen sehen nutzbare Thermik'}, {z: `${km50(c.max)} km`, t: 'Tagespotenzial im optimistischsten Modell'}, R[0] || (c.ok ? hoch : {z: `${f0(c.ws)} km/h`, t: 'Wind in der Höhe'})] : [zeit, hoch, R[0] || kraft];
+  warum = g === 'offen' ? [c.n < 2 ? {z: '1 Modell', t: 'gewählt, für ein Urteil braucht es mindestens zwei'} : {z: `${km50(c.min)} bis ${km50(c.max)} km`, t: `Tagespotenzial, so weit liegen ${NAMES[lo.m]} und ${NAMES[hi.m]} auseinander`}, zeit, hoch]
+    : g === 'schwach' ? [{z: `${zahl} von ${c.n}`, t: 'Modellen sehen nutzbare Thermik'}, {z: `${km50(c.max)} km`, t: 'Tagespotenzial im optimistischsten Modell'}, R[0] || (c.ok ? hoch : {z: `${f0(c.ws)} km/h`, t: 'Wind in der Höhe'})] : [zeit, hoch, kraft]; // Risiken sprechen gegen das Fliegen und stehen deshalb unter „kippen“
   // Wie sicher
   const lang = `${km50(c.min)} bis ${km50(c.max)} km`;
   if (c.n < 2) wie.push('Mit nur einem Modell ist kein Vergleich möglich.');
   else if (g === 'schwach' && c.max < 250) { stufe = c.n > 2 && lead < 5 && !fern() ? 'hoch' : 'mittel'; wie.push(c.max < 50 ? 'Kein Modell sieht Thermik, die für eine Strecke reicht.' : `Kein Modell kommt über ${km50(c.max + 25)} km Tagespotenzial.`); }
-  else wie.push(c.conf === 'hoch' ? `Alle ${c.n} Modelle liegen dicht beieinander, ${lang} Tagespotenzial.` : c.conf === 'mittel' ? `Die Modelle liegen zwischen ${km50(c.min)} und ${km50(c.max)} km Tagespotenzial.` : `Die Modelle widersprechen sich: ${NAMES[lo.m]} sieht ${km50(c.min)} km, ${NAMES[hi.m]} ${km50(c.max)} km.`);
+  else wie.push(c.conf === 'hoch' ? `Alle ${c.n} Modelle liegen dicht beieinander, ${lang} Tagespotenzial.` : c.conf === 'mittel' ? (km50(c.min) === km50(c.max) ? `Die Modelle liegen bei rund ${km50(c.max)} km Tagespotenzial, unterscheiden sich aber im Tagesverlauf.` : `Die Modelle liegen zwischen ${km50(c.min)} und ${km50(c.max)} km Tagespotenzial.`) : `Die Modelle widersprechen sich: ${NAMES[lo.m]} sieht ${km50(c.min)} km, ${NAMES[hi.m]} ${km50(c.max)} km.`);
   if (S.live && !fern() && relia(c)) wie.push(relia(c).trim());
   // Was das Urteil kippen würde
   if (g === 'offen') { if (c.n > 1) kippt.push('Ab 500 km in allen Modellen lohnt der Tag, unter 250 km in den meisten nicht.'); }
@@ -172,7 +173,7 @@ function lagebild() {
   }
   if (S.live && lead > 0 && age > 24 && age <= 36 && p !== 'px') tun.unshift(`Prognose ist ${f0(age)} Stunden alt, neu rechnen: ${neu}`);
   if (!S.live) wann = null;
-  return {v, warum: warum.filter(Boolean).slice(0, 3), stufe, wie, kippt: kippt.slice(0, 3), tun, knopf, wann, g};
+  return {v, f, ab: (Z?.z?.ab && ['gut', 'maessig', 'offen'].includes(g) ? Z.z.ab : p === 'p0' && d >= 0 && planStand()?.v.abf) || null, warum: warum.filter(Boolean).slice(0, 3), stufe, wie, kippt: kippt.slice(0, 3), tun, knopf, wann, g};
 }
 function faden() { // was zuletzt entschieden wurde und was sich seitdem geändert hat
   const k = planKey(), a = frei[k], q = plan_(), z = []; if (a) z.push(`freigehalten am ${uhrT(a.am)}`); if (q) z.push(`Plan über ${f0(q.km)} km gespeichert am ${uhrT(q.am)}`);
@@ -181,13 +182,32 @@ function faden() { // was zuletzt entschieden wurde und was sich seitdem geände
 }
 const tagWerte = () => { const c = dayX().c; return {km: c.km, von: c.ok ? c.from : null, bis: c.ok ? c.to : null, top: c.top || 0, ws: c.ws || 0, rain: c.rain || 0}; };
 let bild = null;
+/* gewählten Tag und gewählte Datenquelle in den schmalen Leisten sichtbar machen, ohne die Seite zu bewegen */
+const zeig = () => { for (const q of ['#days', '.wahl .seg']) { const l = document.querySelector(q), k = l?.querySelector('[aria-pressed=true]'); if (k && l.scrollWidth > l.clientWidth) l.scrollLeft += k.getBoundingClientRect().left - l.getBoundingClientRect().left - (l.clientWidth - k.offsetWidth) / 2; } };
+/* Tagesband: der Verlauf des Steigens über den Tag. Helle Fläche: Median der Modelle, blasser Saum: optimistischstes Modell, Linie: vorsichtigstes.
+   Darunter das Abflugfenster und die Reservestunde, damit das Urteil auf einen Blick nachprüfbar ist */
+function tagband() {
+  const el = $('band'), x = cur && dayX(), weg = !x || !bild || ph() === 'px' || x.c.max < 50; el.toggleAttribute('hidden', weg); if (weg) return;
+  const P = cur.point, W = el.clientWidth || 600, schmal = W < 560, oben = 30, H = 178, u = 118, h0 = 7, h1 = 21, X = h => 14 + (h - h0) / (h1 - h0) * (W - 28), F = x.c.fams, hs = []; for (let h = h0; h <= h1; h++) hs.push(h);
+  const V = hs.map(h => F.map(m => { const i = h - P.h0; if (i < 0 || i >= P.nh) return 0; const v = +P.models[m].climb[x.d * P.nh + i]; return Number.isFinite(v) ? Math.max(0, v) : 0; })), med = V.map(v => Core.median(v)), lo = V.map(v => Math.min(...v)), hi = V.map(v => Math.max(...v)), top = Math.max(1.5, ...hi) * 1.05, Y = v => u - v / top * (u - oben);
+  const L = a => a.map((v, i) => `${X(hs[i]).toFixed(1)} ${Y(v).toFixed(1)}`), f = bild.f, ab = bild.ab; let s = `<path d="M${X(h0)} ${u}L${L(hi).join('L')}L${X(h1)} ${u}Z" class="saum"/><path d="M${X(h0)} ${u}L${L(med).join('L')}L${X(h1)} ${u}Z" class="mitte"/>${F.length > 1 ? `<path d="M${L(lo).join('L')}" class="tief"/>` : ''}`;
+  const pk = med.indexOf(Math.max(...med)); if (med[pk] >= .3) s += `<text x="${X(hs[pk])}" y="${Math.max(14, Y(hi[pk]) - 7)}" text-anchor="middle" class="stark">${f1(x.c.best || med[pk])} m/s Steigen</text>`; else s += `<text x="${W / 2}" y="${u - 30}" text-anchor="middle" class="stark">Keine nutzbare Thermik</text>`;
+  s += `<path d="M${X(h0)} ${u}H${X(h1)}" class="achse"/>`; for (const h of hs) { if (h % (schmal ? 3 : 2)) continue; s += `<path d="M${X(h)} ${u}v5" class="achse"/><text x="${X(h)}" y="${u + 20}" text-anchor="middle">${h}</text>`; }
+  if (!schmal && F.length > 1 && med[pk] >= .3) s += `<text x="14" y="14">Helle Fläche: Mitte der Modelle, Saum: optimistischstes, Linie: vorsichtigstes</text>`;
+  if (f && ph() !== 'p3' && (ab || !['schwach', 'offen'].includes(bild.g))) { s += `<path d="M${X(f.bis)} ${oben + 4}V${u}" class="ziel"/><rect x="${X(f.bis)}" y="${u - 4}" width="${X(f.ende) - X(f.bis)}" height="8" class="res"/>`;
+    if (ab) { const a = X(ab.von) - 5, b = X(ab.bis) + 5; s += `<rect x="${a}" y="${u - 4}" width="${b - a}" height="8" rx="4" class="abf"/>`; }
+    const y = u + 46; s += ab ? `<text x="${Math.max(14, X(ab.von) - 5)}" y="${y}" class="abt">Abflug ${ab.von === ab.bis ? hm(ab.von) : `${hm(ab.von)} bis ${hm(ab.bis)}`}</text>` : ''; s += `<text x="${Math.min(W - 14, X(f.ende))}" y="${y}" text-anchor="end">${schmal ? `Ankunft bis ${hm(f.bis)}` : `Ankunft bis ${hm(f.bis)}, danach eine Stunde Reserve`}</text>`; }
+  el.setAttribute('viewBox', `0 0 ${W} ${H}`); el.setAttribute('height', H); el.setAttribute('aria-label', f ? `Steigen über den Tag, nutzbar von ${hm(f.von)} bis ${hm(f.ende)} Uhr, stärkste Stunde ${hs[pk]} Uhr mit ${f1(med[pk])} Meter pro Sekunde.` : 'Steigen über den Tag, keine nutzbare Thermik.'); el.innerHTML = s;
+}
 function briefing() {
   const p = ph(), x = dayX(), P = cur.point, b = bild = lagebild(), last = cur.list.at(-1).day, vorher = S.live && S.ph && p !== 'px' && x.c.lead > ({p3: 9, p2: 2, p1: 1, p0: 0})[p];
-  $('brief').hidden = $('mehr').hidden = false; $('verdict').textContent = b.v;
+  $('brief').hidden = $('mehr').hidden = false; { // Vor dem Doppelpunkt steht die Entscheidung. Steht dort nur der Wochentag, ist der Teil dahinter die Aussage
+    const i = b.v.indexOf(': '), a = b.v.slice(0, i), z = b.v.slice(i + 2).replace(/^./, q => q.toUpperCase()), nur = !/\s/.test(a), [g1, g2] = nur ? [z, a] : [a, z];
+    $('verdict').innerHTML = i < 0 ? esc(b.v) : `${esc(g1)}<span class="vh">, </span><span class="zus">${esc(g2)}</span>`; } tagband(); zeig();
   $('lead').textContent = [`${datum(x.day)}, ${P.name || S.place.name}.`, vorher && `Vorschau: Der Flugtag ist erst ${x.c.lead === 1 ? 'morgen' : `in ${x.c.lead} Tagen`}.`, !S.live && 'Rückblick mit archivierten Kurzfristprognosen vom Juli 2026.', S.live && fern() && 'Zeiten sind Ortszeit.', S.live && !P.exact && 'Aus dem 30-km-Raster gemittelt, im Gebirge gröber.', weak(x.c, last).trim()].filter(Boolean).join(' ');
   const frK = p === 'p3' && ['gut', 'maessig'].includes(b.g) || p === 'p3' && frei[planKey()] ? `<button data-frei class="${frei[planKey()] ? '' : 'pri'}">${frei[planKey()] ? 'Freihalten aufheben' : `${WT(x.day)} freihalten`}</button>` : '';
-  $('brief').innerHTML = `<p class="faden">${faden()}</p>${b.warum.length ? `<h2>Warum</h2><ul class="warum">${b.warum.map(q => `<li>${q.z ? `<b>${esc(q.z)}</b>` : ''}<span>${esc(q.t)}</span></li>`).join('')}</ul>` : ''}
-    <div class="drei"><div><h2>Wie sicher</h2>${b.stufe ? `<p class="st st-${b.stufe}"><i></i><i></i><i></i><b>${b.stufe}</b></p>` : ''}${b.wie.map(t => `<p>${esc(t)}</p>`).join('')}</div>${b.kippt.length ? `<div><h2>Was es kippen kann</h2><ul>${b.kippt.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}<div><h2>Was jetzt zu tun ist</h2><ul>${b.tun.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${b.wann ? `<p><b>Wieder nachsehen:</b> ${esc(b.wann)}.</p>` : ''}${frK || b.knopf ? `<div class="row">${frK}${b.knopf}</div>` : ''}</div></div>`;
+  $('brief').innerHTML = `<p class="faden">${faden()}</p><div class="drei">${b.warum.length ? `<div><h2>Warum</h2><ul class="warum">${b.warum.map(q => `<li>${q.z ? `<b>${esc(q.z)}</b> ` : ''}<span>${esc(q.t)}</span></li>`).join('')}</ul></div>` : ''}
+    <div><h2>Wie sicher</h2>${b.stufe ? `<p class="st st-${b.stufe}"><i></i><i></i><i></i><b>${b.stufe}</b></p>` : ''}${b.wie.map(t => `<p>${esc(t)}</p>`).join('')}${b.kippt.length ? `<h3>Was das Urteil kippen kann</h3><ul>${b.kippt.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div><div><h2>Was jetzt zu tun ist</h2><ul>${b.tun.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${b.wann ? `<p><b>Wieder nachsehen:</b> ${esc(b.wann)}.</p>` : ''}${frK || b.knopf ? `<div class="row">${frK}${b.knopf}</div>` : ''}</div></div>`;
   tage();
 }
 function tage() { // alle Tage im Vergleich, eingeklappt
@@ -266,7 +286,7 @@ function wahl() { // die Strecke, über die das Urteil spricht: eigene Aufgabe o
 function idee(o, i, plan) { // eine Streckenidee: kurz die Aussage, Einzelheiten eingeklappt
   const mid = o.s.brg + (o.s.type === 'tri' ? 30 * o.s.dir : 0), n = NAMES[cur.fields[0].model], f = Briefing.fenster(dayX().c), z = o.z, pts = z ? z.pts : o.pts, r = z ? z.b.r[0] : o.r, d = fieldDay(), Fr = o.alt ? cur.fields : [cur.fields[0]], klar = ['gut', 'maessig'].includes(bild?.g) && z;
   return `<div class="route"><div class="row"><span class="dot" style="background:${RC[i]}"></span><b class="km">${plan ? `Plan ${'AB'[i]}: ` : ''}${z ? f0(z.km) + ' km' : o.max}</b>${!plan && klar && i === 0 && routes.length > 1 ? '<b>Empfehlung</b>' : ''}</div><p>${o.s.type === 'or' ? 'Zielrück' : 'Dreieck'} nach ${Briefing.richtung(mid)}${o.pfeil == null ? '' : o.pfeil ? ', im Uhrzeigersinn' : ', gegen den Uhrzeigersinn'}, über ${esc(pts.slice(1, -1).map(p => near(p)).join(' und '))}.<br>${z ? `${ab_(z.ab)}, Ankunft bis ${hm(f.bis)} Uhr. Sicherheit <b>${o.sich.stufe}</b>.` : '<b>Keine Abflugzeit mit einer Stunde Reserve,</b> auch nicht deutlich verkürzt.'}</p>`
-    + `<div class="row">${routes.length > 1 ? `<button data-fokus="${i}"></button>` : ''}${planB(i, 'Als Plan speichern')}</div><details><summary>Einzelheiten</summary><p>${o.sich.gruende.length ? `Sicherheit ${o.sich.stufe}: ${o.sich.gruende.join(', ')}.` : 'Modelle einig, keine knappe Stelle gefunden.'}${o.alt === 0 ? ` Nur nach ${n} fliegbar, ECMWF sieht diese Strecke nicht.` : o.alt == null ? ` Nur nach ${n} gerechnet.` : ''}</p><p>Rechnerische Obergrenze ohne Reserve: ${o.max}.${z ? ` Schnellster Abflug ${hm(z.b.t0)} Uhr, Ankunft gegen ${hm(Math.max(...z.b.r.map(e => e.t)))} Uhr.` : ''}${tight(r)}${lage(r)}</p>${o.u ? rumText(o.u, Fr, d) : ''}${winde(pts, r)}</details></div>`;
+    + `<div class="row">${routes.length > 1 ? `<button data-fokus="${i}"></button>` : ''}${planB(i, 'Als Plan speichern', !i && klar)}</div><details><summary>Einzelheiten</summary><p>${o.sich.gruende.length ? `Sicherheit ${o.sich.stufe}: ${o.sich.gruende.join(', ')}.` : 'Modelle einig, keine knappe Stelle gefunden.'}${o.alt === 0 ? ` Nur nach ${n} fliegbar, ECMWF sieht diese Strecke nicht.` : o.alt == null ? ` Nur nach ${n} gerechnet.` : ''}</p><p>Rechnerische Obergrenze ohne Reserve: ${o.max}.${z ? ` Schnellster Abflug ${hm(z.b.t0)} Uhr, Ankunft gegen ${hm(Math.max(...z.b.r.map(e => e.t)))} Uhr.` : ''}${tight(r)}${lage(r)}</p>${o.u ? rumText(o.u, Fr, d) : ''}${winde(pts, r)}</details></div>`;
 }
 function winde(pts, r) { const L = Briefing.schenkel(cur.fields[0], fieldDay(), pts, r?.log || []); return L.length ? `<p>Wind je Schenkel: ${L.map(q => { const w = Math.round(q.laengs); return `nach ${q.nach} ${Math.abs(w) < 5 ? 'kaum Einfluss' : `${Math.abs(w)} km/h ${w > 0 ? 'Rückenwind' : 'Gegenwind'}`}`; }).join(', ')}.</p>` : ''; }
 const dayX = () => cur?.list?.find(x => x.day === S.day);
@@ -308,7 +328,7 @@ const srcs = () => cur ? cur.fields.map(F => NAMES[F.model]).join(' und ') : 'IC
 function renderRoutes() {
   const p = ph(); if (p !== 'p1' && p !== 'p2' && p !== 'p0') { routes = []; return; } // nur dort sind Karte und Ideen sichtbar
   const plan = p === 'p2', comp = p === 'p1' && S.mode === 'comp', d = fieldDay(), home = homeP(), X = cur && dayX(), fe = X && Briefing.fenster(X.c);
-  $('mFree').setAttribute('aria-pressed', !comp); $('mComp').setAttribute('aria-pressed', comp); for (const b of [$('mFree'), $('mComp')]) b.className = b.getAttribute('aria-pressed') === 'true' ? 'pri' : '';
+  $('mFree').setAttribute('aria-pressed', !comp); $('mComp').setAttribute('aria-pressed', comp); for (const b of [$('mFree'), $('mComp')]) b.className = '';
   $('comp').hidden = !comp; routes = []; $('rTitle').textContent = cur && d < 0 ? 'Karte folgt' : comp ? 'Deine Aufgabe' : p === 'p0' ? (plan_() ? 'Deine Strecke auf der Karte' : 'Karte des Tages') : ['schwach', 'offen'].includes(bild?.g) && cur ? (bild.g === 'offen' ? 'Vorläufige Ideen' : 'Falls du trotzdem planst') : plan ? 'Plan A und Plan B' : 'Welche Strecke'; $('hour').value = S.hour; $('hLab').textContent = `Steigen um ${S.hour} Uhr (nach ${cur?.fields[0] ? NAMES[cur.fields[0].model] : 'ICON'})`;
   let h = ''; const none = !cur ? 'Für diesen Platz liegen noch keine Streckendaten vor.' : d < 0 ? 'Streckendaten reichen nur fünf Tage voraus. Für diesen Tag gibt es nur den Modellvergleich.' : '';
   if (p === 'p0') {
@@ -489,7 +509,7 @@ $('type').onchange = e => {
   const g = GLIDERS[S.set.type]; S.set.wl = g[6]; S.set.pf = 100; S.set.gl = Math.max(10, Math.min(30, Math.round(Core.perf(S.set).ld * .55))); Object.assign(S.set, S.own[S.set.type]); vals(); igcShow(); load();
 };
 $('plane').onclick = () => { $('dSet').open = true; $('type').scrollIntoView({block: 'center'}); $('type').focus({preventScroll: true}); };
-let fro = null, lw = 0; const ro = new ResizeObserver(() => { const w = $('chart').clientWidth; if (w && w !== lw && cur) { lw = w; const x = dayX(); if (x) chart(x, cur.point); } }); ro.observe($('chart'));
+let fro = null, lw = 0, lb = 0; const ro = new ResizeObserver(() => { const wb = $('band').clientWidth; if (wb && wb !== lb && cur) { lb = wb; tagband(); } const w = $('chart').clientWidth; if (w && w !== lw && cur) { lw = w; const x = dayX(); if (x) chart(x, cur.point); } }); ro.observe($('chart')); ro.observe($('band'));
 load(); airReady.then(() => { if (cur) show(); });
 /* Einstellungen auf ein anderes Gerät mitnehmen */
 $('share').onclick = async () => {
