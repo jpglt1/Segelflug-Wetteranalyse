@@ -117,7 +117,7 @@ const Briefing = (() => {
       if (Math.abs(b.von - a.von) >= 1) w.push(`Thermikbeginn ${h(b.von)} statt ${h(a.von)} Uhr`);
       if (Math.abs(b.top - a.top) >= 300) w.push(`Arbeitshöhe ${n(b.top)} statt ${n(a.top)} m`);
     }
-    if (a.km != null && b.km != null && Math.abs(b.km - a.km) >= 100) w.push(`Tagespotenzial rund ${n(r50(b.km))} statt ${n(r50(a.km))} km`);
+    if (a.km != null && b.km != null && Math.abs(b.km - a.km) >= 100) w.push(a.km ? `Streckenleistung des Tages rund ${n(Math.abs(b.km / a.km - 1) * 100)} % ${b.km < a.km ? 'niedriger' : 'höher'}` : 'Jetzt ist Streckenleistung gerechnet, vorher keine');
     if (Math.abs(b.ws - a.ws) >= 10) w.push(`Wind in der Höhe ${n(b.ws)} statt ${n(a.ws)} km/h`);
     if (Math.abs(b.rain - a.rain) >= 1) w.push(`Regen ${k(b.rain)} statt ${k(a.rain)} mm`);
     return w;

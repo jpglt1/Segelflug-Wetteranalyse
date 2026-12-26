@@ -93,7 +93,7 @@ const GN = {gut: 'gut', maessig: 'mäßig', offen: 'uneinig', schwach: 'schwach'
 function render() {
   const D = cur, P = D.point;
   const mx = Math.max(300, ...D.list.map(x => x.c.km));
-  $('days').innerHTML = D.list.map(x => `<button data-d="${esc(x.day)}" aria-pressed="${x.day === S.day}"><span>${dayN(x.day)} ${dayD(x.day)}</span><span class="bar"><i style="height:${x.c.ok ? 100 * x.c.km / mx : 0}%"></i></span><b>${GN[Briefing.guete(x.c)]}</b><span class="sm">${x.c.max >= 50 ? sp(x.c.min, x.c.max) + ' km' : 'keine Thermik'}</span></button>`).join('');
+  $('days').innerHTML = D.list.map(x => `<button data-d="${esc(x.day)}" aria-pressed="${x.day === S.day}"><span>${dayN(x.day)} ${dayD(x.day)}</span><span class="bar"><i style="height:${x.c.ok ? 100 * x.c.km / mx : 0}%"></i></span><b>${GN[Briefing.guete(x.c)]}</b><span class="sm">${x.c.ok ? `${hm(x.c.from)}–${hm(x.c.to)}` : 'keine Thermik'}</span></button>`).join('');
   $('runs').textContent = S.live ? `Berechnet ${new Date(P.generated * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'})}. Modellläufe (UTC): ` + Object.entries(P.models).map(([m, v]) => `${NAMES[m]} ${v.init ? new Date(v.init * 1000).toISOString().slice(8, 13).replace('T', '. ') + ' Uhr' : ''}`).join(', ') : '';
   show();
 }
@@ -119,18 +119,19 @@ function lagebild() {
   let v, warum = [], stufe = c.n < 2 ? 'gering' : c.conf, wie = [], kippt = [], tun = [], knopf = '', wann = lead > 2 ? `${datum(tagVor(x.day, 2))}, abends` : lead === 2 ? `${datum(tagVor(x.day, 1))}, abends` : lead === 1 ? `${datum(x.day)}, früh am Morgen` : null;
   // Warum: höchstens drei Gründe
   const zeit = c.ok && {z: `${f0(c.to - c.from)} Stunden`, t: `nutzbare Thermik, ${hm(c.from)} bis ${hm(c.to)} Uhr`}, hoch = c.ok && {z: `${f0(c.top)} m`, t: 'höchste Arbeitshöhe über NN'}, kraft = c.ok && {z: `${f1(c.best)} m/s`, t: 'mittleres Steigen in der stärksten Stunde'};
-  warum = g === 'offen' ? [c.n < 2 ? {z: '1 Modell', t: 'gewählt, für ein Urteil braucht es mindestens zwei'} : {z: `${km50(c.min)} bis ${km50(c.max)} km`, t: `Tagespotenzial, so weit liegen ${NAMES[lo.m]} und ${NAMES[hi.m]} auseinander`}, zeit, hoch]
-    : g === 'schwach' ? [{z: `${zahl} von ${c.n}`, t: 'Modellen sehen nutzbare Thermik'}, {z: `${km50(c.max)} km`, t: 'Tagespotenzial im optimistischsten Modell'}, R[0] || (c.ok ? hoch : {z: `${f0(c.ws)} km/h`, t: 'Wind in der Höhe'})] : [zeit, hoch, kraft]; // Risiken sprechen gegen das Fliegen und stehen deshalb unter „kippen“
+  // Das Tagespotenzial in km ist eine Obergrenze ohne Wind und Reserve. Neben der Strecke in km wirkt es wie ein Widerspruch, deshalb hier nur der Abstand der Modelle in Prozent
+  const diff = c.max ? Math.round((1 - c.min / c.max) * 20) * 5 : 0;
+  warum = g === 'offen' ? [c.n < 2 ? {z: '1 Modell', t: 'gewählt, für ein Urteil braucht es mindestens zwei'} : {z: `${diff} %`, t: `weniger Streckenleistung sieht ${NAMES[lo.m]} als ${NAMES[hi.m]}`}, zeit, hoch]
+    : g === 'schwach' ? [{z: `${zahl} von ${c.n}`, t: 'Modellen sehen nutzbare Thermik'}, {z: `${km50(c.max)} km`, t: 'rechnerische Obergrenze im optimistischsten Modell'}, R[0] || (c.ok ? hoch : {z: `${f0(c.ws)} km/h`, t: 'Wind in der Höhe'})] : [zeit, hoch, kraft]; // Risiken sprechen gegen das Fliegen und stehen deshalb unter „kippen“
   // Wie sicher
-  const lang = `${km50(c.min)} bis ${km50(c.max)} km`;
   if (c.n < 2) wie.push('Mit nur einem Modell ist kein Vergleich möglich.');
-  else if (g === 'schwach' && c.max < 250) { stufe = c.n > 2 && lead < 5 && !fern() ? 'hoch' : 'mittel'; wie.push(c.max < 50 ? 'Kein Modell sieht Thermik, die für eine Strecke reicht.' : `Kein Modell kommt über ${km50(c.max + 25)} km Tagespotenzial.`); }
-  else wie.push(c.conf === 'hoch' ? `Alle ${c.n} Modelle liegen dicht beieinander, ${lang} Tagespotenzial.` : c.conf === 'mittel' ? (km50(c.min) === km50(c.max) ? `Die Modelle liegen bei rund ${km50(c.max)} km Tagespotenzial, unterscheiden sich aber im Tagesverlauf.` : `Die Modelle liegen zwischen ${km50(c.min)} und ${km50(c.max)} km Tagespotenzial.`) : `Die Modelle widersprechen sich: ${NAMES[lo.m]} sieht ${km50(c.min)} km, ${NAMES[hi.m]} ${km50(c.max)} km.`);
-  if (S.live && !fern() && relia(c)) wie.push(relia(c).trim());
+  else if (g === 'schwach' && c.max < 250) { stufe = c.n > 2 && lead < 5 && !fern() ? 'hoch' : 'mittel'; wie.push(c.max < 50 ? 'Kein Modell sieht Thermik, die für eine Strecke reicht.' : `Kein Modell kommt über ${km50(c.max + 25)} km, selbst ohne Wind und Reserve.`); }
+  else wie.push(c.conf === 'hoch' ? `Alle ${c.n} Modelle sind sich einig, die Streckenleistung unterscheidet sich ${diff < 5 ? 'kaum' : `um höchstens ${diff} %`}.` : c.conf === 'mittel' ? (diff < 5 ? 'Die Modelle sehen fast die gleiche Streckenleistung, unterscheiden sich aber im Tagesverlauf.' : `Das schwächste Modell (${NAMES[lo.m]}) sieht rund ${diff} % weniger Streckenleistung als das stärkste (${NAMES[hi.m]}).`) : `Die Modelle widersprechen sich: ${NAMES[lo.m]} sieht rund ${diff} % weniger Streckenleistung als ${NAMES[hi.m]}.`);
   // Was das Urteil kippen würde
-  if (g === 'offen') { if (c.n > 1) kippt.push('Ab 500 km in allen Modellen lohnt der Tag, unter 250 km in den meisten nicht.'); }
-  else if (g === 'schwach') { if (c.max >= 250) kippt.push(`${NAMES[hi.m]} behält recht: Dann sind rund ${km50(c.max)} km drin.`); }
-  else if (c.n > 1 && c.min < .8 * c.km) kippt.push(`${NAMES[lo.m]} behält recht: Dann sind es nur rund ${km50(c.min)} statt ${km50(c.km)} km Tagespotenzial.`);
+  if (g === 'offen') { if (c.n > 1) kippt.push('Sehen beim nächsten Lauf alle Modelle einen guten Tag, lohnt er sich. Sehen die meisten einen schwachen, nicht.'); }
+  else if (g === 'schwach') { if (c.max >= 250) kippt.push(`${NAMES[hi.m]} behält recht: Dann ist doch eine Strecke möglich.`); }
+  else if (c.n > 1 && c.min < .8 * c.km && (p === 'p3' || !cur.fields.some(F => F.model.slice(0, 4) === lo.m.slice(0, 4)))) kippt.push( // ab zwei Tagen vorher muss die Strecke in ICON und ECMWF ohnehin aufgehen
+    `${NAMES[lo.m]} behält recht: Dann ist der Tag rund ${Math.round((1 - c.min / c.km) * 20) * 5} % schwächer.`);
   const risk = () => { if (g !== 'schwach') kippt.push(...R.filter(q => !warum.includes(q)).map(q => `${q.z} ${q.t}.`)); };
   const gegen = 'Steigen, Wolken und Wind in SkySight oder TopMeteo gegenprüfen.', amt = 'NOTAM und Luftraum in der amtlichen Quelle prüfen.';
   const streckeWeg = () => { if (Z?.z) kippt.push(`Die Thermik endet mehr als eine Stunde vor ${rot} Uhr: Dann ist die Reserve weg.`); };
@@ -249,7 +250,7 @@ function gebiet() { // Karte: wo der Tag für Streckenflug am besten ist
   $('gebiet').innerHTML = s; Karte.setze($('gebiet'), {W, H, kx, ky, key: `${la0} ${lo0}`, gebiet: geb_(), geo: {la0, la1, lo0, lo1}, kand: cur.kand ||= Grund.kandidaten(geb_(), {la0, la1, lo0, lo1}, air), frei: [[X(home[1]), Y(home[0]), -9, -9, 9, 9]]});
   const lagT = z => { const km = Core.dist(home, z.kern), g = Math.atan2((z.kern[1] - home[1]) * Math.cos(home[0] * Math.PI / 180), z.kern[0] - home[0]) * 180 / Math.PI; return `${km < 40 ? 'rund um deinen Platz' : `rund ${f0(Math.round(km / 10) * 10)} km im ${Briefing.richtung(g)}`}, bei ${esc(near(z.kern))}`; }, n = cur.fields.length;
   $('gebT').textContent = `${tag(dayX())}: ` + (G.zonen.length ? `Der größte zusammenhängende Schwerpunkt liegt ${lagT(G.zonen[0]).replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c))}.` : !G.klar ? 'Kein klarer Schwerpunkt, die Unterschiede in der Fläche sind klein oder die Thermik ist überall schwach.' : 'ICON und ECMWF sehen die besten Bereiche an verschiedenen Orten, deshalb ist keiner markiert.');
-  $('gebL').innerHTML = `<h3 style="margin-bottom:8px">Potenzial über den ganzen Tag</h3><div class="key">${STUF.map(q => `<i style="background:${GF};opacity:${q[2]}"></i><span>${q[1]}</span>`).join('')}<i style="border:3px solid var(--red)"></i><span>${n > 1 ? 'beste Bereiche, in ICON und ECMWF' : `beste Bereiche, nur nach ${srcs()}`}</span></div>${G.zonen.length > 1 ? `<p>Weitere Bereiche: ${G.zonen.slice(1, 4).map(lagT).join('; ')}.</p>` : ''}<p class="sm mut">${n > 1 ? 'Die Farbe zeigt das vorsichtigere der beiden Modelle.' : 'Die Farbe zeigt nur ein Modell, ein Vergleich fehlt.'} Lufträume sind hier nicht eingerechnet, das Raster ist rund 30 km grob. Tippe auf die Karte für Werte. Zoomen: Knöpfe, Doppelklick oder zwei Finger.</p>`; $('gebP').innerHTML = '';
+  $('gebL').innerHTML = `<h3 style="margin-bottom:8px">Rechnerische Obergrenze über den ganzen Tag</h3><p class="sm mut">Ohne Wind, Umwege und Reserve. Eine geplante Strecke ist deutlich kürzer.</p><div class="key">${STUF.map(q => `<i style="background:${GF};opacity:${q[2]}"></i><span>${q[1]}</span>`).join('')}<i style="border:3px solid var(--red)"></i><span>${n > 1 ? 'beste Bereiche, in ICON und ECMWF' : `beste Bereiche, nur nach ${srcs()}`}</span></div>${G.zonen.length > 1 ? `<p>Weitere Bereiche: ${G.zonen.slice(1, 4).map(lagT).join('; ')}.</p>` : ''}<p class="sm mut">${n > 1 ? 'Die Farbe zeigt das vorsichtigere der beiden Modelle.' : 'Die Farbe zeigt nur ein Modell, ein Vergleich fehlt.'} Lufträume sind hier nicht eingerechnet, das Raster ist rund 30 km grob. Tippe auf die Karte für Werte. Zoomen: Knöpfe, Doppelklick oder zwei Finger.</p>`; $('gebP').innerHTML = '';
 }
 $('gebiet').onclick = e => { const G = geb; if (!G || !cur) return; const [a, b] = Karte.punkt($('gebiet'), e), i = Math.min(G.K - 1, a * G.K | 0), j = G.K - 1 - Math.min(G.K - 1, b * G.K | 0), k = j * G.K + i, o = [G.la0 + (G.la1 - G.la0) * (j + .5) / G.K, G.lo0 + (G.lo1 - G.lo0) * (i + .5) / G.K];
   $('gebP').innerHTML = `<p><b>Bei ${esc(near(o))}:</b> ${cur.fields.map((F, m) => `${NAMES[F.model]} ${G.je[m][k] == null ? 'ohne Daten' : 'um ' + f0(Math.round(G.je[m][k] / 50) * 50) + ' km'}`).join(', ')}.</p>`; };
@@ -266,15 +267,18 @@ const fokusB = () => { for (const b of $('routes').querySelectorAll('[data-fokus
 function lauf(pts, Fr, d, f) { const sw = Core.sweep(Fr, d, pts, S.set); return {sw, ab: f && Briefing.abflug(sw, f.bis), b: f && schnell(sw, f)}; }
 function ziel(o, d) { // aus der rechnerischen Obergrenze eine Strecke mit einer Stunde Reserve machen, in der besseren Umlaufrichtung
   const c = dayX().c, f = Briefing.fenster(c), Fr = o.alt ? cur.fields : [cur.fields[0]], lo = o.alt ? Math.min(o.km, o.alt) : o.km; o.z = null; o.pfeil = null;
-  if (f) for (const q of [.85, .7, .55]) {
-    const k = Math.floor(lo * q / 10) * 10; if (k < 80) break; let pts = Core.shape(homeP(), o.s, k); const u = o.s.type === 'tri' ? Briefing.umlauf(Fr, d, pts, S.set, f.bis, f.ende) : null, r = u && !u.knapp && (u.art === 'klar' || u.art === 'nur') ? u.gut.uhr : null;
-    if (r != null && Briefing.uhr(pts) !== r) pts = [...pts].reverse(); const a = lauf(pts, Fr, d, f); if (a.ab && a.b) { o.z = {km: k, pts, ...a}; o.u = u; o.pfeil = r; break; }
+  // In Schritten von 10 km kürzen: höchstens 85 % der Obergrenze, bis eine halbe Stunde Spielraum beim Abflug bleibt. Sonst gilt die längste Strecke mit nur einer Abflugzeit
+  if (f) for (let k = Math.floor(lo * .85 / 10) * 10; k >= Math.max(80, lo * .5); k -= 10) {
+    let pts = Core.shape(homeP(), o.s, k); const tri = o.s.type === 'tri', um = [...pts].reverse(), geht = p => !!Briefing.abflug(Core.sweep(Fr, d, p, S.set), f.bis); if (!geht(pts) && !(tri && geht(um))) continue;
+    const u = tri ? Briefing.umlauf(Fr, d, pts, S.set, f.bis, f.ende) : null, r = u && !u.knapp && (u.art === 'klar' || u.art === 'nur') ? u.gut.uhr : null;
+    if (r != null && Briefing.uhr(pts) !== r) pts = um; const a = lauf(pts, Fr, d, f); if (!a.ab || !a.b) continue;
+    const frei = a.ab.bis - a.ab.von >= .5; if (frei || !o.z) { o.z = {km: k, pts, ...a}; o.u = u; o.pfeil = r; } if (frei) break;
   }
   const r = o.z ? {...o.z.b.r[0], t: Math.max(...o.z.b.r.map(e => e.t))} : o.r; o.s_ = o.s; o.sich = Briefing.sicherheit({km: o.km, alt: o.alt, r}, c, cur.terrain); o.max = o.alt ? sp(o.km, o.alt) + ' km' : `um ${km50(o.km)} km`; return o;
 }
 function ideen() { // Streckenideen des Tages, die mit Reserve und der höchsten Sicherheit zuerst
   const d = fieldDay(); if (!cur || d < 0) return []; const key = JSON.stringify([d, homeP(), S.set, S.off, cur.fields.map(F => F.model), Luft.da, !!air]); cur.ideen ||= {}; const st = ['hoch', 'mittel', 'gering'];
-  return cur.ideen[key] ||= Core.freeFlight(cur.fields, d, homeP(), S.set).slice(0, 3).map(o => ziel(o, d)).sort((a, b) => !a.z - !b.z || st.indexOf(a.sich.stufe) - st.indexOf(b.sich.stufe));
+  return cur.ideen[key] ||= Core.freeFlight(cur.fields, d, homeP(), S.set).slice(0, 3).map(o => ziel(o, d)).sort((a, b) => !a.z - !b.z || st.indexOf(a.sich.stufe) - st.indexOf(b.sich.stufe) || (b.z?.km || 0) - (a.z?.km || 0));
 }
 function wahl() { // die Strecke, über die das Urteil spricht: eigene Aufgabe oder beste Idee
   const d = fieldDay(); if (d < 0) return null; if (ph() === 'p1' && S.mode === 'comp') {
