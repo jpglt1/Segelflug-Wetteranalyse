@@ -148,7 +148,7 @@ const Core = (() => {
     let best = null;
     for (let t0 = Math.max(9, F.h0); t0 <= 14; t0 += .5) {
       // Lücken möglich: Eine Wende kann bei 400 km im Luftraum liegen und bei 420 km nicht. Deshalb schrittweise länger, Ende nach 160 km ohne Erfolg
-      let lo = 0; const ok = km => fly(F, d, shape(home, s, km), t0, set).ok;
+      let lo = 0; const ok = km => { const p = shape(home, s, km); return p.every(q => q[0] >= F.lats[0] && q[0] <= F.lats[F.n - 1] && q[1] >= F.lons[0] && q[1] <= F.lons[F.n - 1]) && fly(F, d, p, t0, set).ok; }; // auch die Wenden müssen in den Wetterdaten liegen, fly prüft nur die Mitte je Schritt
       for (let km = best ? best.km + 10 : 40, miss = 0; km <= 1300 && miss < 8; km += 20) if (ok(km)) { lo = km; miss = 0; } else miss++;
       if (!lo) continue; if (ok(lo + 10)) lo += 10;
       best = {km: lo, t0};
