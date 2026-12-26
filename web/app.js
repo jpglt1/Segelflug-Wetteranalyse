@@ -14,7 +14,7 @@ const okP = p => p && typeof p.name === 'string' && Number.isFinite(p.lat) && Nu
 function adopt(o) {
   if (!o || typeof o !== 'object') return; const nums = x => Object.fromEntries(Object.entries(x || {}).map(([k, v]) => [k, lim(k, v)]).filter(e => e[1] !== undefined));
   if (okP(o.place)) S.place = o.place; if (Array.isArray(o.places)) S.places = o.places.filter(okP).slice(0, 60); if (Array.isArray(o.task)) S.task = o.task.filter(okP).slice(0, 30);
-  if (o.mode === 'comp' || o.mode === 'free') S.mode = o.mode; if (o.set) { S.set = {...S.set, ...nums(o.set)}; if (Object.hasOwn(GLIDERS, o.set.type)) S.set.type = o.set.type; if ([0, 1, 2].includes(o.set.air)) S.set.air = o.set.air; if ([0, 1].includes(o.set.xp)) S.set.xp = o.set.xp; if (['', 'A', 'AB'].includes(o.set.lw)) S.set.lw = o.set.lw; }
+  if (o.mode === 'comp' || o.mode === 'free') S.mode = o.mode; if (o.set) { S.set = {...S.set, ...nums(o.set)}; if (Object.hasOwn(GLIDERS, o.set.type)) S.set.type = o.set.type; if ([0, 1, 2].includes(o.set.air)) S.set.air = o.set.air; if ([0, 1].includes(o.set.xpdr)) S.set.xpdr = o.set.xpdr; if (['', 'A', 'AB'].includes(o.set.lw)) S.set.lw = o.set.lw; }
   if (o.own) S.own = Object.fromEntries(Object.entries(o.own).filter(([k]) => Object.hasOwn(GLIDERS, k)).map(([k, v]) => [k, nums(v)])); if (Array.isArray(o.igc)) S.igc = o.igc.filter(f => f && typeof f.date === 'string'); if (Array.isArray(o.off)) { S.off = Object.keys(NAMES).filter(m => o.off.includes(m)); if (S.off.length === 6) S.off = []; } if (o.hour >= 8 && o.hour <= 20) S.hour = +o.hour;
   if (!S.places.some(p => pid(p) === pid(S.place))) S.places.unshift(S.place);
 }
@@ -160,7 +160,7 @@ function profile() { // Seitenansicht der ersten Strecke: Gelände, nötige Höh
 }
 let deckKey = '', deckUrl = '';
 function deckel(T, top) { // kräftig: unter dem Luftraum bleibt weniger als die Mindesthöhe; schwach: Luftraum unter der Thermikobergrenze
-  const G = S.day && Luft.grid(T, S.day, S.set); if (!G) return ''; top = Math.round(top / 100) * 100; const key = [T.la0, T.lo0, S.day, S.set.air, S.set.xp, S.set.band, top].join(); if (key === deckKey) return deckUrl;
+  const G = S.day && Luft.grid(T, S.day, S.set); if (!G) return ''; top = Math.round(top / 100) * 100; const key = [T.la0, T.lo0, S.day, S.set.air, S.set.xpdr, S.set.band, top].join(); if (key === deckKey) return deckUrl;
   const n = G.n, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), I = g.createImageData(n, n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const id = G.id[j * n + i]; if (!id) continue; const f = G.f[id], z = T.mid[(j / 3 | 0) * T.n + (i / 3 | 0)] * 20, h = f[0] ? 0 : f[1]; if (h >= top) continue; const k = ((n - 1 - j) * n + i) * 4; I.data[k] = 214; I.data[k + 1] = 20; I.data[k + 2] = 110; I.data[k + 3] = h - z < S.set.band ? 135 : 48; }
   g.putImageData(I, 0, 0); deckKey = key; return deckUrl = c.toDataURL();
@@ -228,9 +228,9 @@ $('models').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) ret
 $('days').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; S.day = b.dataset.d; save(); for (const x of $('days').children) x.setAttribute('aria-pressed', x === b); renderDay(); renderRoutes(); };
 $('bLive').onclick = () => { S.live = true; S.day = null; load(); }; [$('bDemo'), $('bDemo2')].forEach((b, i) => { b.onclick = () => { S.live = false; S.demo = i; S.day = null; load(); }; });
 $('mFree').onclick = () => { S.mode = 'free'; save(); renderRoutes(); }; $('mComp').onclick = () => { S.mode = 'comp'; save(); renderRoutes(); };
-const luftV = () => { $('air').value = S.set.air; $('lw').value = S.set.lw; $('xp').checked = !!S.set.xp; $('lw').disabled = !Luft.anzahlWiesen; $('air').disabled = !Luft.da; const alt = Math.round((Date.now() / 1000 - Luft.stand) / 86400);
+const luftV = () => { $('air').value = S.set.air; $('lw').value = S.set.lw; $('xp').checked = !!S.set.xpdr; $('lw').disabled = !Luft.anzahlWiesen; $('air').disabled = !Luft.da; const alt = Math.round((Date.now() / 1000 - Luft.stand) / 86400);
   $('luftI').textContent = [Luft.da ? `Lufträume geholt am ${new Date(Luft.stand * 1000).toLocaleDateString('de-DE')}.${alt > 35 ? ` Das ist ${alt} Tage her, bitte ./start.command --luftraum ausführen.` : ''}` : 'Luftraumdaten fehlen: ./start.command --luftraum holt sie.', Luft.anzahlWiesen ? `${f0(Luft.anzahlWiesen)} Landewiesen geladen.` : 'Landewiesen fehlen: CUPX-Dateien in den Ordner landewiesen legen und ./start.command --landewiesen ausführen.'].join(' '); };
-luftReady.then(luftV); $('air').onchange = $('lw').onchange = $('xp').onchange = () => { S.set.air = +$('air').value; S.set.lw = $('lw').value; S.set.xp = +$('xp').checked; save(); $('spot').innerHTML = ''; renderRoutes(); };
+luftReady.then(luftV); $('air').onchange = $('lw').onchange = $('xp').onchange = () => { S.set.air = +$('air').value; S.set.lw = $('lw').value; S.set.xpdr = +$('xp').checked; save(); $('spot').innerHTML = ''; renderRoutes(); };
 $('hour').oninput = e => { S.hour = +e.target.value; save(); $('hLab').textContent = $('hLab').textContent.replace(/um \d+/, 'um ' + S.hour); map(homeP(), fieldDay()); };
 $('set').innerHTML = `<label class="f"><span>Flugzeugtyp</span><select id="type">${Object.keys(GLIDERS).map(n => `<option>${esc(n)}</option>`).join('')}</select><span class="sm mut" id="typeI"></span></label>`
   + SET.map(([k, n, a, b, s, u]) => `<label class="f"><span>${n}: <b id="v_${k}"></b></span><input type="range" id="s_${k}" min="${a}" max="${b}" step="${s}"></label>`).join('');

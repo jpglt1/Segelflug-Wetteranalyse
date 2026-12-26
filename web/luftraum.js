@@ -8,13 +8,13 @@ const Luft = (() => {
   const load = async () => { const j = f => fetch(f).then(r => r.ok ? r.json() : null).catch(() => null); use(...await Promise.all([j('luftraum.json'), j('landewiesen.json')])); };
   const wtag = day => { const [y, m, d] = day.split('-').map(Number); return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; };
   // sperrt: wird umflogen; sonst nur Hinweis. set.air: 2 = alles, 1 = nur Freigabepflichtiges und Verbote, 0 = nichts
-  const sperrt = (a, wd, set) => set.air > 0 && (FREIGABE.has(a.k) ? !!(a.w >> wd & 1) : BESCHR.has(a.k) ? set.air > 1 && !!(a.w >> wd & 1) : a.k === 'TMZ' && !set.xp);
+  const sperrt = (a, wd, set) => set.air > 0 && (FREIGABE.has(a.k) ? !!(a.w >> wd & 1) : BESCHR.has(a.k) ? set.air > 1 && !!(a.w >> wd & 1) : a.k === 'TMZ' && !set.xpdr);
   const lim = (a, z) => [a.g & 1 ? a.lo + z : a.lo, a.g & 2 ? a.hi + z : a.hi];
   function free(b) { // freie Höhenbänder [von, bis, ...] zwischen den gesperrten
     b.sort((p, q) => p[0] - q[0]); const o = []; let u = 0; for (const [l, h] of b) { if (l - ABST > u) o.push(u, l - ABST); u = Math.max(u, h + ABST); } o.push(u, 1e5); return o;
   }
   function grid(T, day, set) {
-    if (!T || !A || !set.air) return null; const wd = wtag(day), key = [wd, set.air, set.xp].join(); T.luft ||= {}; if (T.luft[key]) return T.luft[key];
+    if (!T || !A || !set.air) return null; const wd = wtag(day), key = [wd, set.air, set.xpdr].join(); T.luft ||= {}; if (T.luft[key]) return T.luft[key];
     const n = T.n * FEIN, id = new Uint16Array(n * n), combo = [[]], next = new Map(), dy = (T.la1 - T.la0) / n, dx = (T.lo1 - T.lo0) / n;
     A.forEach((a, ai) => {
       if (a.x1 < T.lo0 || a.x0 > T.lo1 || a.y1 < T.la0 || a.y0 > T.la1 || !sperrt(a, wd, set)) return; const p = a.p, m = p.length;
