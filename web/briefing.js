@@ -7,8 +7,8 @@ const Briefing = (() => {
   // Spanne in 50er-Schritten; liegen beide Enden zusammen, wird keine Breite erfunden
   const r50 = x => Math.round(x / 50) * 50;
   function span(lo, hi) { const a = r50(lo), b = r50(hi); return {a, b, eins: a === b}; }
-  // Thermikfenster mit einer Stunde Reserve am Ende
-  function fenster(c) { return c.ok ? {von: c.from, bis: c.to - 1, ende: c.to, eng: c.to - 1 - c.from < 2} : null; }
+  // Thermikfenster mit Reserve am Ende, res in Stunden
+  function fenster(c, res = 1) { return c.ok ? {von: c.from, bis: c.to - res, ende: c.to, eng: c.to - res - c.from < 2} : null; }
   /* Güte eines Tages. offen: Modelle widersprechen sich oder nur eine Modellfamilie. gut ab 500 km, schwach unter 250 km, wie in der Prüfung der Trefferquote */
   function guete(c) {
     if (c.n < 2 || c.conf === 'gering' && c.min < 500 && c.max >= 400) return 'offen';
@@ -126,7 +126,7 @@ const Briefing = (() => {
     const h = t => `${t | 0}:${String(Math.round(t % 1 * 60)).padStart(2, '0')}`, g = [], w = abweichung(a, b);
     if (b.von == null) g.push('Die Mehrheit der Modelle sieht am Startplatz keine nutzbare Thermik mehr');
     if (!b.geht) g.push(a.geht ? 'Die Strecke ist mit keiner Abflugzeit mehr in allen gerechneten Modellen zu schaffen' : 'Die Strecke ist nicht in allen gerechneten Modellen zu schaffen, das war schon beim Speichern so');
-    else if (!b.abf) g.push(a.abf ? 'Keine Abflugzeit hält mehr die Stunde Reserve am Ende ein' : 'Keine Abflugzeit hält die Stunde Reserve am Ende ein, das war schon beim Speichern so');
+    else if (!b.abf) g.push(a.abf ? 'Keine Abflugzeit kommt mehr rechtzeitig vor dem Thermikende an' : 'Keine Abflugzeit kommt rechtzeitig vor dem Thermikende an, das war schon beim Speichern so');
     else if (a.abf && (b.abf.von > a.abf.bis || b.abf.bis < a.abf.von)) g.push(`Der geplante Abflug passt nicht mehr, jetzt geht es zwischen ${h(b.abf.von)} und ${h(b.abf.bis)} Uhr`);
     return {haelt: !g.length, gruende: g, abweichungen: w};
   }
