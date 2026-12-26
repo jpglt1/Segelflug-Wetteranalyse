@@ -42,6 +42,8 @@ Getroffene Annahmen, alle leicht änderbar:
 - Sektorenaufgabe: Ziel sind fünf Minuten über der Mindestzeit (`PUFFER`), alle Sektoren werden gleichmäßig genutzt.
 - Endanflug: Polare, MacCready aus dem Steigen am Ende, Wind des langsameren Modells. „Vorsichtig“ heißt 70 % der Gleitzahl.
 - Zielhöhe: Aufgabendaten vor Text. Nennt der Text mehr, gilt der größere Wert. Ohne Bezug gilt sie über Platz, ohne Angabe 200 m über Platz.
+- Der Flug beginnt in der gerechneten Arbeitshöhe, auch wenn die erlaubte Abflughöhe darunter liegt. Der Höhenunterschied zwischen Abflug und Ziel wird nicht gutgeschrieben.
+- Prognosen ab 36 Stunden Alter liefern keine Abflugzeit mehr.
 - Renntage werden von Punktmitte zu Punktmitte gerechnet. Die ausgenommenen Lufträume und die Luftraumdatei des Wettbewerbs fließen nicht in die Rechnung ein.
 
 ## Datenschutz
