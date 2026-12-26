@@ -2,13 +2,14 @@
 
 App für Segelflieger: vergleicht sechs Wettermodelle, zeigt je Tag Thermikfenster und Potenzial, sucht im freien Flug die größte Strecke und bewertet Wettbewerbsaufgaben nach Abflugzeit. Gerechnet wird für jeden Platz zwischen 39° und 57° Nord, 7° West und 22° Ost.
 
-**Keine Flugwetterberatung.** Lufträume, NOTAM, Hangflug, Wellen und Talwinde sind nicht berücksichtigt.
+**Keine Flugwetterberatung.** NOTAM, Hangflug, Wellen und Talwinde sind nicht berücksichtigt.
 
 ## Aufbau
 - `web/` ist die Webseite, ohne Bauschritt. `core.js` rechnet Polare, Potenzial und Strecken, `daten.js` lädt die Rasterdaten, `igc.js` wertet eigene Flüge im Browser aus.
 - `daten/raster.py` rechnet die Wetterdaten nach `web/daten/` (nicht eingecheckt), `daten/modelle.py` liest die Modelle, `daten/gebiet.py` legt das Raster fest.
 - `daten/plaetze.json`: Plätze mit eigener Rechnung am nächsten Gitterpunkt. Alle anderen werden aus dem 30-km-Raster gemittelt. Ein Platz mehr ist eine Zeile mehr, `id` nur aus Kleinbuchstaben und Ziffern.
 - `web/gelaende/` und `daten/land.txt` ändern sich nur mit dem Raster: `python3 daten/gelaende.py`.
+- `daten/luftraum.py` holt die Lufträume von openAIP nach `web/luftraum.json`, `daten/landewiesen.py` liest CUPX-Dateien aus dem Ordner `landewiesen` neben diesem Projekt nach `web/landewiesen.json`. Beide Dateien sind nicht eingecheckt. `web/luftraum.js` rastert und fragt sie ab.
 - `start.command` und `start.py` starten die App auf dem eigenen Rechner.
 
 ## Stand: Entwicklung lokal, nichts online
@@ -21,14 +22,16 @@ Bis die App fertig ist, läuft sie nur auf dem eigenen Rechner. GitHub ist der S
 - Die App liegt unter http://127.0.0.1:8765/ und ist nur auf diesem Rechner erreichbar.
 - Wetterdaten werden nie von selbst gerechnet. Zum Entwickeln genügen die Rückblicke Dinslaken und Alpen.
 - `./start.command --neu` rechnet aktuelle Daten, das dauert mehrere Minuten.
+- `./start.command --luftraum` holt die Lufträume neu, etwa einmal im Monat. `./start.command --landewiesen` liest neue CUPX-Dateien ein.
 
 Vergangene Tage: `.venv/bin/python daten/raster.py web/daten --date 2026-07-11 --days 5`
 
 ## Datenschutz
-IGC-Dateien und Einstellungen bleiben im Browser. Keine Flugdaten, Schlüssel oder persönlichen Angaben einchecken.
+IGC-Dateien und Einstellungen bleiben im Browser. Keine Flugdaten, Schlüssel oder persönlichen Angaben einchecken. Auch die Landewiesen nicht: Die Weitergabe ist nicht geklärt.
 
 ## Quellen
 - Modelldaten: [Open-Meteo](https://open-meteo.com/) Open Data auf AWS (CC BY 4.0), aus DWD ICON, Météo-France AROME, ECMWF IFS und NOAA GFS, weiterverarbeitet.
 - Gelände: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen). Flugplätze: [OurAirports](https://ourairports.com/data/).
+- Lufträume: [openAIP](https://www.openaip.net/), CC BY-NC 4.0, nur nicht kommerziell. Landewiesen: [landewiesen.streckenflug.at](https://landewiesen.streckenflug.at/).
 - `web/gliders.js` ist aus dem Polarenspeicher von [XCSoar](https://github.com/XCSoar/XCSoar) abgeleitet, das unter GPL-2.0-or-later steht.
 - Schrift: Barlow, SIL Open Font License, siehe `web/schrift/`.

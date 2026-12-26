@@ -2,6 +2,7 @@
 /* Rechenkern: Polare, Sollfahrt, Tagespotenzial, Streckensimulation. Läuft in Browser und Node. */
 const Core = (() => {
   const R = Math.PI / 180;
+  const L = typeof Luft !== 'undefined' ? Luft : require('./luftraum.js');
   const G = typeof GLIDERS !== 'undefined' ? GLIDERS : require('./gliders.js'), STD = 'Ventus 3 / 3M (18 m)', shp = {};
   function shapeOf(type) { // Parabel durch die drei Polarenpunkte
     type = G[type] ? type : STD; if (shp[type]) return shp[type];
@@ -61,18 +62,21 @@ const Core = (() => {
     return T;
   }
   const cell = (T, la, lo) => { const j = Math.floor((la - T.la0) / (T.la1 - T.la0) * T.n), i = Math.floor((lo - T.lo0) / (T.lo1 - T.lo0) * T.n); return j < 0 || i < 0 || j >= T.n || i >= T.n ? -1 : j * T.n + i; };
-  function landing(T, c, la, lo, set) { // nötige Höhe, um in den Bergen einen Flugplatz zu erreichen
-    const key = c + '|' + set.gl; let m = T.memo[key]; if (m) return m;
+  function plaetze(T, set) { // Flugplätze und die gewählten Landewiesen
+    if (!set.lw) return T.land; T.plus ||= {}; return T.plus[set.lw] ||= [...T.land, ...L.wiesen(set.lw).filter(q => q.lat > T.la0 && q.lat < T.la1 && q.lon > T.lo0 && q.lon < T.lo1)];
+  }
+  function landing(T, c, la, lo, set) { // nötige Höhe, um in den Bergen einen Landeplatz zu erreichen
+    const key = c + '|' + set.gl + '|' + set.lw; let m = T.memo[key]; if (m) return m;
     const j = c / T.n | 0, i = c % T.n; let a = 255, b = 0;
     for (let y = Math.max(0, j - 2); y <= Math.min(T.n - 1, j + 2); y++) for (let x = Math.max(0, i - 2); x <= Math.min(T.n - 1, i + 2); x++) { a = Math.min(a, T.lo[y * T.n + x]); b = Math.max(b, T.hi[y * T.n + x]); }
-    m = {z: 0, name: ''}; if ((b - a) * 20 >= 700) { m.z = 1e5; for (const q of T.land) { const dy = (q.lat - la) * 111.2, dx = (q.lon - lo) * 111.2 * Math.cos(la * R), h = q.z + 300 + Math.hypot(dx, dy) / set.gl * 1000; if (h < m.z) { m.z = h; m.name = q.name; } } }
+    m = {z: 0, name: ''}; if ((b - a) * 20 >= 700) { m.z = 1e5; for (const q of plaetze(T, set)) { const dy = (q.lat - la) * 111.2, dx = (q.lon - lo) * 111.2 * Math.cos(la * R), h = q.z + 300 + Math.hypot(dx, dy) / set.gl * 1000; if (h < m.z) { m.z = h; m.name = q.name; m.wiese = q.wiese ? q : null; } } }
     return T.memo[key] = m;
   }
-  const gnd = {mid: 0, need: 0, why: '', name: ''};
+  const gnd = {mid: 0, need: 0, why: '', name: '', wiese: null};
   function ground(T, la, lo, ex, ey, set) { // Kurs darf bis 9 km seitlich ausweichen, um Pässe zu nutzen
     const c = cell(T, la, lo); if (c < 0) return null; let pass = 1e5;
     for (let o = -9; o <= 9; o += 3) { const k = cell(T, la + o * -ex / 111.2, lo + o * ey / 111.2 / Math.cos(la * R)); if (k >= 0) pass = Math.min(pass, T.hi[k] * 20 + 200); }
-    const l = T.land ? landing(T, c, la, lo, set) : {z: 0}; gnd.mid = T.mid[c] * 20; gnd.need = Math.max(pass, l.z); gnd.why = l.z > pass ? 'kein Flugplatz im Gleitbereich' : 'Gelände höher als die Thermik'; gnd.name = l.name; return gnd;
+    const l = T.land ? landing(T, c, la, lo, set) : {z: 0}; gnd.mid = T.mid[c] * 20; gnd.need = Math.max(pass, l.z); gnd.why = l.z > pass ? 'kein Landeplatz im Gleitbereich' : 'Gelände höher als die Thermik'; gnd.name = l.name; gnd.wiese = l.wiese || null; return gnd;
   }
   // Feld: bilinear im Raum, linear in der Zeit
   const buf = [0, 0, 0, 0, 0];
@@ -91,23 +95,47 @@ const Core = (() => {
   }
   function dist(p, q) { const s = Math.sin((q[0] - p[0]) * R / 2) ** 2 + Math.cos(p[0] * R) * Math.cos(q[0] * R) * Math.sin((q[1] - p[1]) * R / 2) ** 2; return 12742 * Math.asin(Math.sqrt(s)); }
   const move = (p, brg, km) => [p[0] + km * Math.cos(brg * R) / 111.2, p[1] + km * Math.sin(brg * R) / 111.2 / Math.cos((p[0] + km * Math.cos(brg * R) / 222.4) * R)];
-  // Flug entlang der Punkte mit Höhenbilanz: nutzbare Thermik trägt bis zur Obergrenze, sonst Gleiten mit 70 % der besten Gleitzahl
+  // Flug entlang der Punkte mit Höhenbilanz: nutzbare Thermik trägt bis zur Obergrenze oder bis unter den Luftraum, sonst Gleiten mit 70 % der besten Gleitzahl.
+  // Lufträume: bis 9 km seitlich ausweichen, je 8-km-Schritt höchstens 6 km Versatz; über einen Luftraum nur, wenn die Höhe schon da ist. 10 km um Start und Ziel ungeprüft
+  const air = {alt: 0, climb: false, off: 0, reach: 0};
+  function space(A, la, lo, ex, ey, ds, reach, alt, top, z, good, loss, band) {
+    let best = -1, out = 0, nb = reach | reach << 1 | reach << 2 | reach >> 1 | reach >> 2; air.climb = false; const kx = 111.2 * Math.cos(la * R), h = ds / 3, von = alt ?? z + band;
+    for (let i = 0; i < 7; i++) {
+      if (!(nb >> i & 1)) continue; const o = (i - 3) * 3, y = la + o * -ex / 111.2, x = lo + o * ey / kx, by = h * ey / 111.2, bx = h * ex / kx;
+      const f = L.bands(A, L.zelle(A, y - by, x - bx), L.zelle(A, y, x), L.zelle(A, y + by, x + bx)); let v = -1, c = false;
+      for (let k = 0; k < f.length; k += 2) {
+        const u = f[k], w = f[k + 1]; if (u > von) break; // darüber käme man nur durch den Luftraum
+        const t = Math.min(top, w); if (good && t - z >= band && t - u >= 200) { if (!c || t > v) v = t; c = true; }
+        else if (!c && alt != null) { const g = Math.min(alt - loss, w); if (g >= z + 300 && g >= u && g > v) v = g; }
+      }
+      if (v < 0) continue; out |= 1 << i;
+      if (c && !air.climb || c === air.climb && (v > best || v === best && Math.abs(i - 3) < Math.abs(air.off))) { best = v; air.climb = c; air.off = i - 3; }
+    }
+    air.alt = best; air.reach = out; return out > 0;
+  }
   function fly(F, d, pts, t0, set, full) {
-    const P = perf(set), T = F.terrain; let t = t0, alt = null, done = 0, minC = 9, minAt = 0, gap = 1e5, gapAt = 0, gapWhy = ''; const log = [];
+    const P = perf(set), T = F.terrain, A = set.air ? L.grid(T, F.days[d], set) : null, home = pts[0], ziel = pts.at(-1); let t = t0, alt = null, done = 0, minC = 9, minAt = 0, gap = 1e5, gapAt = 0, gapWhy = ''; const log = [];
     const end = (why, name) => ({ok: false, km: done, t, minC, why, name, log});
     for (let l = 1; l < pts.length; l++) {
-      const A = pts[l - 1], B = pts[l], D = dist(A, B), N = Math.max(1, Math.ceil(D / 8)), ds = D / N;
-      const dy = (B[0] - A[0]), dx = (B[1] - A[1]) * Math.cos((A[0] + B[0]) / 2 * R), len = Math.hypot(dx, dy) || 1, ex = dx / len, ey = dy / len;
+      const p = pts[l - 1], q = pts[l], D = dist(p, q), N = Math.max(1, Math.ceil(D / 8)), ds = D / N; let reach = 0b0011100;
+      const dy = (q[0] - p[0]), dx = (q[1] - p[1]) * Math.cos((p[0] + q[0]) / 2 * R), len = Math.hypot(dx, dy) || 1, ex = dx / len, ey = dy / len;
       for (let k = 0; k < N; k++) {
-        const f = (k + .5) / N, la = A[0] + (B[0] - A[0]) * f, lo = A[1] + (B[1] - A[1]) * f, w = at(F, d, t, la, lo);
+        const f = (k + .5) / N, la = p[0] + (q[0] - p[0]) * f, lo = p[1] + (q[1] - p[1]) * f, w = at(F, d, t, la, lo);
         if (!w) return end(t > F.h0 + F.nh - 1 ? 'Tagesende' : 'außerhalb der Daten');
-        const g0 = T && ground(T, la, lo, ex, ey, set), z = g0 ? g0.mid : w[4], good = usable(w[0], w[1], z, set); let v;
-        if (good) { v = P.v(w[0]); alt = w[1]; if (w[0] < minC) { minC = w[0]; minAt = done; } }
-        else { if (alt == null) return end('keine Thermik am Start'); v = P.vg; alt -= ds / (P.ld * .7) * 1000; if (alt < z + 300) return end('Thermik reicht nicht'); }
+        const g0 = T && ground(T, la, lo, ex, ey, set), z = g0 ? g0.mid : w[4], loss = ds / (P.ld * .7) * 1000; let good = usable(w[0], w[1], z, set), v, off = 0;
+        if (!good && alt == null) return end('keine Thermik am Start');
+        if (A && space(A, la, lo, ex, ey, ds, reach, alt, w[1], z, good, loss, set.band)) { good = air.climb; alt = air.alt; off = air.off; reach = air.reach; }
+        else {
+          if (!good && alt - loss < z + 300) return end('Thermik reicht nicht');
+          if (A && dist([la, lo], home) > 10 && dist([la, lo], ziel) > 10) return {...end('Luftraum'), at: [la, lo]}; alt = good ? w[1] : alt - loss;
+        }
+        if (good) { v = P.v(w[0]); if (w[0] < minC) { minC = w[0]; minAt = done; } } else v = P.vg;
         if (g0) { const m = alt - g0.need; if (m < 0) return end(g0.why); if (m < gap && g0.need > 800) { gap = m; gapAt = done; gapWhy = g0.why; } }
         const al = w[2] * ex + w[3] * ey, cr = w[2] * ey - w[3] * ex, g = al + Math.sqrt(Math.max(0, v * v - cr * cr));
         if (g < 15) return end('zu starker Gegenwind');
-        t += ds / g; done += ds; if (set.free && t - t0 > set.maxh) return end('längste Flugzeit'); if (full) log.push([done, t, w[0], w[1], g0 ? T.hi[cell(T, la, lo)] * 20 : z, g0 ? g0.need : z + 300]);
+        t += ds / g; done += ds; if (set.free && t - t0 > set.maxh) return end('längste Flugzeit');
+        // Kilometer, Zeit, Steigen, Arbeitshöhe unter dem Luftraum, höchster Punkt, nötige Höhe, Ort mit Ausweichen, Thermikobergrenze, Flughöhe, Landewiese, falls kein Flugplatz erreichbar ist
+        if (full) log.push([done, t, w[0], good ? alt : w[1], g0 ? T.hi[cell(T, la, lo)] * 20 : z, g0 ? g0.need : z + 300, la + off * 3 * -ex / 111.2, lo + off * 3 * ey / 111.2 / Math.cos(la * R), w[1], alt, g0?.wiese && landing(T, cell(T, la, lo), la, lo, {...set, lw: ''}).z > alt ? g0.wiese : null]);
       }
     }
     return {ok: true, km: done, t, dur: t - t0, v: done / (t - t0), minC, minAt, gap, gapAt, gapWhy, log};
@@ -119,9 +147,10 @@ const Core = (() => {
   function maxKm(F, d, home, s, set) { // größte schaffbare Strecke dieser Form über alle Abflugzeiten
     let best = null;
     for (let t0 = Math.max(9, F.h0); t0 <= 14; t0 += .5) {
-      let lo = best ? best.km + 10 : 100, hi = 1300;
-      if (!fly(F, d, shape(home, s, lo), t0, set).ok) { if (best || !fly(F, d, shape(home, s, lo = 40), t0, set).ok) continue; hi = 100; }
-      while (hi - lo > 10) { const m = (lo + hi) / 2; fly(F, d, shape(home, s, m), t0, set).ok ? lo = m : hi = m; }
+      // Lücken möglich: Eine Wende kann bei 400 km im Luftraum liegen und bei 420 km nicht. Deshalb schrittweise länger, Ende nach 160 km ohne Erfolg
+      let lo = 0; const ok = km => fly(F, d, shape(home, s, km), t0, set).ok;
+      for (let km = best ? best.km + 10 : 40, miss = 0; km <= 1300 && miss < 8; km += 20) if (ok(km)) { lo = km; miss = 0; } else miss++;
+      if (!lo) continue; if (ok(lo + 10)) lo += 10;
       best = {km: lo, t0};
     }
     if (best) { best.pts = shape(home, s, best.km); best.r = fly(F, d, best.pts, best.t0, set, true); best.s = s; }
@@ -130,7 +159,7 @@ const Core = (() => {
   function freeFlight(Fs, d, home, set0) {
     const set = {...set0, free: true};
     const L = []; for (let b = 0; b < 360; b += 15) { L.push({type: 'or', brg: b}, {type: 'tri', brg: b, dir: 1}, {type: 'tri', brg: b, dir: -1}); }
-    const out = L.map(s => maxKm(Fs[0], d, home, s, set)).filter(Boolean).sort((p, q) => q.km - p.km).slice(0, 24);
+    const out = L.map(s => maxKm(Fs[0], d, home, s, set)).filter(Boolean).sort((p, q) => q.km - p.km);
     for (const o of out) { o.alt = Fs[1] ? (maxKm(Fs[1], d, home, o.s, set)?.km || 0) : null; o.safe = o.alt == null ? o.km : Math.min(o.km, o.alt); }
     out.sort((p, q) => q.safe - p.safe); const pick = [], mid = o => (o.s.brg + (o.s.type === 'tri' ? 30 * o.s.dir : 0) + 360) % 360;
     for (const o of out) if (pick.length < 3 && pick.every(p => Math.abs((mid(o) - mid(p) + 540) % 360 - 180) >= 40 || p.s.type !== o.s.type && Math.abs(p.km - o.km) > 60)) pick.push(o);

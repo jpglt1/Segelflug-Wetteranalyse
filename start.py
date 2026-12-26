@@ -1,5 +1,5 @@
 """Startet die App nur auf diesem Rechner. Wetterdaten werden nur mit --neu gerechnet, nie von selbst.
-Aufruf: ./start.command [--neu] [--ohne-browser]"""
+Aufruf: ./start.command [--neu] [--luftraum] [--landewiesen] [--ohne-browser]"""
 import argparse, functools, http.server, json, os, shutil, subprocess, sys, threading, time, urllib.request, webbrowser
 
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -34,8 +34,12 @@ def laeuft():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--neu', action='store_true', help='Wetterdaten neu rechnen, dauert mehrere Minuten')
+    ap.add_argument('--luftraum', action='store_true', help='Lufträume neu holen, dauert etwa eine halbe Minute')
+    ap.add_argument('--landewiesen', action='store_true', help='CUPX-Dateien aus dem Ordner landewiesen einlesen')
     ap.add_argument('--ohne-browser', action='store_true')
     a = ap.parse_args(); auf = (lambda: None) if a.ohne_browser else (lambda: webbrowser.open(URL))
+    for an, f in ((a.luftraum, 'luftraum'), (a.landewiesen, 'landewiesen')):
+        if an and subprocess.run([sys.executable, f'{HIER}/daten/{f}.py']).returncode: print('Gescheitert, vorhandene Daten bleiben erhalten.')
     try: srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Seite, directory=WEB))
     except OSError:
         if laeuft(): print('Die App läuft schon:', URL); auf(); return

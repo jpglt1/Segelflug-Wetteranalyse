@@ -5,7 +5,7 @@ const HOME = {id: 'edld', name: 'Dinslaken/Schwarze Heide (EDLD)', lat: 51.616, 
 const NAMES = {icon_d2: 'ICON-D2', icon_eu: 'ICON-EU', icon: 'ICON', arome: 'AROME', ecmwf: 'ECMWF', gfs: 'GFS'};
 const COL = {icon_d2: 'light-dark(#0f68b8,#6db6f5)', icon_eu: 'light-dark(#5b9bd0,#4a8cc4)', icon: 'light-dark(#8a97a3,#8296a8)', arome: 'light-dark(#7a3fa0,#c79be4)', ecmwf: 'light-dark(#0b7a63,#4fcdb1)', gfs: 'light-dark(#a86a00,#e8b04c)'};
 const RC = ['light-dark(#d93a16,#ff7a55)', 'light-dark(#7a3fa0,#d3a9ee)', 'light-dark(#12202e,#fff)'];
-let S = {place: HOME, places: [HOME], day: null, live: true, demo: 0, mode: 'free', hour: 14, task: [], own: {}, off: [], set: {type: 'Ventus 3 / 3M (18 m)', wl: 48, pf: 100, minc: .5, band: 600, gl: 30, maxh: 8.5}, igc: []};
+let S = {place: HOME, places: [HOME], day: null, live: true, demo: 0, mode: 'free', hour: 14, task: [], own: {}, off: [], set: {type: 'Ventus 3 / 3M (18 m)', wl: 48, pf: 100, minc: .5, band: 600, gl: 30, maxh: 8.5, air: 2, xp: 0, lw: 'A'}, igc: []};
 const STD = S.set.type;
 const SET = [['wl', 'Flächenbelastung', 36, 55, 1, ' kg/m²'], ['pf', 'Leistungsfaktor', 70, 130, 5, ' %'], ['minc', 'Mindeststeigen', .3, 2, .1, ' m/s'], ['band', 'Mindesthöhe über Grund', 400, 1500, 50, ' m'], ['gl', 'Gleitzahl zum Flugplatz (Berge)', 10, 45, 1, ''], ['maxh', 'Längste Flugzeit im freien Flug', 4, 12, .5, ' h']];
 const OWN = ['wl', 'pf', 'gl']; // je Flugzeugtyp gemerkt
@@ -14,7 +14,7 @@ const okP = p => p && typeof p.name === 'string' && Number.isFinite(p.lat) && Nu
 function adopt(o) {
   if (!o || typeof o !== 'object') return; const nums = x => Object.fromEntries(Object.entries(x || {}).map(([k, v]) => [k, lim(k, v)]).filter(e => e[1] !== undefined));
   if (okP(o.place)) S.place = o.place; if (Array.isArray(o.places)) S.places = o.places.filter(okP).slice(0, 60); if (Array.isArray(o.task)) S.task = o.task.filter(okP).slice(0, 30);
-  if (o.mode === 'comp' || o.mode === 'free') S.mode = o.mode; if (o.set) { S.set = {...S.set, ...nums(o.set)}; if (Object.hasOwn(GLIDERS, o.set.type)) S.set.type = o.set.type; }
+  if (o.mode === 'comp' || o.mode === 'free') S.mode = o.mode; if (o.set) { S.set = {...S.set, ...nums(o.set)}; if (Object.hasOwn(GLIDERS, o.set.type)) S.set.type = o.set.type; if ([0, 1, 2].includes(o.set.air)) S.set.air = o.set.air; if ([0, 1].includes(o.set.xp)) S.set.xp = o.set.xp; if (['', 'A', 'AB'].includes(o.set.lw)) S.set.lw = o.set.lw; }
   if (o.own) S.own = Object.fromEntries(Object.entries(o.own).filter(([k]) => Object.hasOwn(GLIDERS, k)).map(([k, v]) => [k, nums(v)])); if (Array.isArray(o.igc)) S.igc = o.igc.filter(f => f && typeof f.date === 'string'); if (Array.isArray(o.off)) { S.off = Object.keys(NAMES).filter(m => o.off.includes(m)); if (S.off.length === 6) S.off = []; } if (o.hour >= 8 && o.hour <= 20) S.hour = +o.hour;
   if (!S.places.some(p => pid(p) === pid(S.place))) S.places.unshift(S.place);
 }
@@ -26,9 +26,9 @@ const hm = t => { let m = Math.round(t * 60); return `${m / 60 | 0}:${String(m %
 const dObj = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const dayN = (s, w = 'short') => dObj(s).toLocaleDateString('de-DE', {weekday: w}), dayD = s => dObj(s).toLocaleDateString('de-DE', {day: 'numeric', month: 'numeric'});
 const pid = p => (p.id || `p${p.lat.toFixed(3)}_${p.lon.toFixed(3)}`).toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-const airReady = fetch('airports.json').then(r => r.json()).then(a => { air = a; }).catch(() => {});
+const airReady = fetch('airports.json').then(r => r.json()).then(a => { air = a; }).catch(() => {}), luftReady = Luft.load();
 async function prep(D) { // Flugplätze ins Gelände eintragen, gepackte Felder auspacken
-  await airReady; const T = D.terrain ? Core.unpackTerrain({...D.terrain}, air?.filter(a => a[0])) : null;
+  await airReady; await luftReady; const T = D.terrain ? Core.unpackTerrain({...D.terrain}, air?.filter(a => a[0])) : null;
   D.fields = D.fields.map(F => Object.assign(Core.unpack({...F}), {terrain: T})); D.terrain = T; return D;
 }
 try { adopt(JSON.parse(localStorage.sfw || '{}')); } catch {}
@@ -120,20 +120,35 @@ function renderRoutes() {
       const pts = S.task.map(p => [p.lat, p.lon]); let km = 0; for (let i = 1; i < pts.length; i++) km += Core.dist(pts[i - 1], pts[i]);
       const sw = Core.sweep(cur.fields, d, pts, S.set), ok = sw.filter(x => x.r.every(r => r.ok)), sc = x => Math.min(...x.r.map(r => r.v)), b = ok.sort((p, q) => sc(q) - sc(p))[0], vm = Math.max(1, ...sw.map(x => x.r[0].ok ? sc(x) : 0));
       const far = sw.some(x => x.r[0].why === 'außerhalb der Daten');
-      h = `<p><b>${f0(km)} km.</b> ${b ? `Bester Abflug ${hm(b.t0)} Uhr: ${f0(sc(b))} km/h, Ankunft gegen ${hm(Math.max(...b.r.map(r => r.t)))} Uhr. Schwächste Stelle ${f1(b.r[0].minC)} m/s bei Kilometer ${f0(b.r[0].minAt)}.${tight(b.r[0])}` : far ? 'Die Aufgabe reicht über das 300-km-Feld um den Platz hinaus. Wähle einen Platz näher an der Aufgabe.' : sw.some(x => /Gelände|Flugplatz/.test(x.r[0].why || '')) ? 'Die Aufgabe scheitert am Gelände: ' + whyAt(sw.map(x => x.r[0]).filter(x => /Gelände|Flugplatz/.test(x.why || '')).sort((p, q) => q.km - p.km)[0]) : `In keinem Zeitfenster ist die Aufgabe nach ${srcs()} zu schaffen.`}</p>`
+      h = `<p><b>${f0(km)} km.</b> ${b ? `Bester Abflug ${hm(b.t0)} Uhr: ${f0(sc(b))} km/h, Ankunft gegen ${hm(Math.max(...b.r.map(r => r.t)))} Uhr. Schwächste Stelle ${f1(b.r[0].minC)} m/s bei Kilometer ${f0(b.r[0].minAt)}.${tight(b.r[0])}${lage(b.r[0])}` : sw.some(x => x.r[0].why === 'Luftraum') ? 'Die Aufgabe scheitert am Luftraum: ' + sperre(sw.map(x => x.r[0]).filter(x => x.why === 'Luftraum').sort((p, q) => q.km - p.km)[0]) : far ? 'Die Aufgabe reicht über das 300-km-Feld um den Platz hinaus. Wähle einen Platz näher an der Aufgabe.' : sw.some(x => /Gelände|Landeplatz/.test(x.r[0].why || '')) ? 'Die Aufgabe scheitert am Gelände: ' + whyAt(sw.map(x => x.r[0]).filter(x => /Gelände|Landeplatz/.test(x.why || '')).sort((p, q) => q.km - p.km)[0]) : `In keinem Zeitfenster ist die Aufgabe nach ${srcs()} zu schaffen.`}</p>`
         + sw.map(x => { const o = x.r.every(r => r.ok), p = Math.min(...x.r.map(r => r.km)) / km; return `<div class="sw"><span>${hm(x.t0)}</span><span class="t"><i style="width:${o ? 100 * sc(x) / vm : 100 * p}%;background:${o ? 'var(--red)' : 'var(--mut)'}"></i></span><span class="sm">${o ? f0(sc(x)) + ' km/h' : p < .01 ? 'kein Start' : 'Ende bei ' + f0(p * km) + ' km'}</span></div>`; }).join('');
       routes = [{pts, t0: b?.t0, r: b ? b.r[0] : [...sw].sort((p, q) => q.r[0].km - p.r[0].km)[0].r[0]}];
     }
   } else {
-    $('rSub').textContent = `Zielrück und gleichschenklige Dreiecke in alle Richtungen, Abflug zwischen 9 und 14 Uhr, ${cur?.fields.length === 1 ? `nur nach ${srcs()}` : 'sortiert nach dem vorsichtigeren Modell'}. Pässe, Grate und in den Bergen der nächste Flugplatz sind eingerechnet, Lufträume nicht.${forced()}`;
+    $('rSub').textContent = `Zielrück und gleichschenklige Dreiecke in alle Richtungen, Abflug zwischen 9 und 14 Uhr, ${cur?.fields.length === 1 ? `nur nach ${srcs()}` : 'sortiert nach dem vorsichtigeren Modell'}. Pässe, Grate und in den Bergen der nächste ${S.set.lw && Luft.anzahlWiesen ? 'Landeplatz' : 'Flugplatz'} sind eingerechnet, Lufträume ${!Luft.da ? 'fehlen, bitte ./start.command --luftraum ausführen' : S.set.air ? 'mit den Einstellungen unter der Karte' : 'nicht'}.${forced()}`;
     if (none) h = `<p>${none}</p>`;
     else { routes = Core.freeFlight(cur.fields, d, home, S.set);
-      h = routes.map((o, i) => `<div class="route"><div class="row"><span class="dot" style="background:${RC[i]}"></span><b class="km">${f0(o.safe)} km</b><span>${o.s.type === 'or' ? 'Zielrück' : 'Dreieck'} über ${esc(o.pts.slice(1, -1).map(near).join(' und '))}</span></div><p>Abflug ${hm(o.t0)}, Ankunft ${hm(o.r.t)} Uhr, ${f0(o.r.v)} km/h. ${NAMES[cur.fields[0].model]} ${f0(o.km)} km${o.alt == null ? '' : o.alt ? `, ECMWF ${f0(o.alt)} km` : ', nach ECMWF nicht fliegbar'}.${tight(o.r)}${o.s.type === 'or' && o.km > 540 ? ' Die Suche endet am Rand des 300-km-Umkreises, mehr kann möglich sein.' : ''}</p></div>`).join('') || '<p>An diesem Tag trägt keine Strecke ab 100 km. Die Karte zeigt, ob es im Umkreis besser aussieht.</p>'; }
+      h = routes.map((o, i) => `<div class="route"><div class="row"><span class="dot" style="background:${RC[i]}"></span><b class="km">${f0(o.safe)} km</b><span>${o.s.type === 'or' ? 'Zielrück' : 'Dreieck'} über ${esc(o.pts.slice(1, -1).map(near).join(' und '))}</span></div><p>Abflug ${hm(o.t0)}, Ankunft ${hm(o.r.t)} Uhr, ${f0(o.r.v)} km/h. ${NAMES[cur.fields[0].model]} ${f0(o.km)} km${o.alt == null ? '' : o.alt ? `, ECMWF ${f0(o.alt)} km` : ', nach ECMWF nicht fliegbar'}.${tight(o.r)}${o.s.type === 'or' && o.km > 540 ? ' Die Suche endet am Rand des 300-km-Umkreises, mehr kann möglich sein.' : ''}${lage(o.r)}</p></div>`).join('') || '<p>An diesem Tag trägt keine Strecke ab 100 km. Die Karte zeigt, ob es im Umkreis besser aussieht.</p>'; }
   }
   $('routes').innerHTML = h; map(home, d); profile();
 }
 const whyAt = r => `${r.why} bei Kilometer ${f0(r.km)}.`;
-const tight = r => r.gap < 600 ? ` Engste Stelle: nur ${f0(r.gap)} m Reserve bei Kilometer ${f0(r.gapAt)} (${/Flugplatz/.test(r.gapWhy) ? 'Gleitweg zum Flugplatz' : 'Gelände'}).` : '';
+const tight = r => r.gap < 600 ? ` Engste Stelle: nur ${f0(r.gap)} m Reserve bei Kilometer ${f0(r.gapAt)} (${/Landeplatz/.test(r.gapWhy) ? 'Gleitweg zum Landeplatz' : 'Gelände'}).` : '';
+const boden = (la, lo) => { const T = cur?.terrain, c = T ? Core.cell(T, la, lo) : -1; return c < 0 ? 0 : T.mid[c] * 20; };
+const ART = {A: 'Klasse A', B: 'Klasse B', C: 'Klasse C', D: 'Klasse D', CTR: 'Kontrollzone', R: 'Beschränkungsgebiet', P: 'Verbotsgebiet', T: 'zeitweilig reserviert', TMZ: 'Transponderzone', RMZ: 'Funkzone', Q: 'Gefahrengebiet', ATZ: 'Platzzone'};
+const sperrtHier = (p, wd) => Luft.query(p[0], p[1], boden(p[0], p[1])).filter(x => Luft.sperrt(x.a, wd, S.set));
+const sperre = r => `${[...new Set(sperrtHier(r.at, Luft.wtag(S.day)).map(x => `${esc(x.a.n)} (${ART[x.a.k]})`))].slice(0, 2).join(', ') || 'keine Lücke in 9 km Umkreis'} bei Kilometer ${f0(r.km)}.`;
+function lage(r) { // Was auf der Strecke an Lufträumen und Landewiesen zu beachten ist
+  if (!r?.log.length) return ''; const wd = Luft.wtag(S.day), H = new Map(), W = new Set(); let tief = null, km = 0, last = 0;
+  for (const q of r.log) {
+    if (S.set.air && q[3] < q[8] - 10) { km += q[0] - last; if (!tief || q[3] < tief[3]) tief = q; } last = q[0]; if (q[10]) W.add(q[10]);
+    for (const {a, lim} of Luft.query(q[6], q[7], boden(q[6], q[7]))) if (a.k !== 'ATZ' && !(S.set.air && Luft.sperrt(a, wd, S.set)) && lim[0] < q[9] && lim[1] > q[9] - 500) { const k = a.n.replace(/ .*(NOTAM|MON|MO-FR).*/, '') + '|' + a.k; if (!H.has(k)) H.set(k, a); }
+  }
+  let o = ''; if (tief) { const g = sperrtHier([tief[6], tief[7]], wd).filter(x => x.lim[0] >= tief[3])[0]; o += ` Rund ${f0(km)} km unter Luftraum, am tiefsten ${f0(Math.floor(tief[3] / 10) * 10)} m bei Kilometer ${f0(tief[0])}${g ? ` (${esc(g.a.n)}, ${ART[g.a.k]})` : ''}.`; }
+  let t = ''; if (H.size) t += `<details><summary>${H.size} ${H.size === 1 ? 'Gebiet' : 'Gebiete'} auf dem Weg vor dem Flug prüfen</summary><p class="sm">${[...H.values()].map(a => `${esc(a.n)} (${ART[a.k]}${a.w === 0 ? ', nur wenn aktiviert' : a.w !== 127 && !(a.w >> wd & 1) ? ', an diesem Wochentag laut Name nicht aktiv' : ''})`).join(', ')}</p></details>`;
+  if (W.size) t += `<p class="sm">Ohne Landewiesen nicht im Gleitbereich eines Flugplatzes. Nötig: ${[...W].map(w => `${esc(w.name)} (Kat ${esc(w.kat)}, ${w.jahr || 'ohne Prüfjahr'})`).join(', ')}.</p>`;
+  return o + '</p>' + t + '<p hidden>';
+}
 function profile() { // Seitenansicht der ersten Strecke: Gelände, nötige Höhe, Thermikobergrenze
   const el = $('prof'), L = routes[0]?.r?.log || []; $('profW').hidden = L.length < 5; if (L.length < 5) return;
   const W = el.clientWidth || 600, H = 210, l = 46, b = 24, km = L.at(-1)[0], zm = Math.max(...L.map(q => Math.max(q[3], q[4]))) * 1.1, X = k => l + k / km * (W - l - 12), Y = z => 8 + (1 - z / zm) * (H - 8 - b);
@@ -143,6 +158,14 @@ function profile() { // Seitenansicht der ersten Strecke: Gelände, nötige Höh
   s += `<path d="${P(4)}L${X(km)} ${Y(0)}L${X(L[0][0])} ${Y(0)}Z" fill="var(--mut)" fill-opacity=".45"/><path d="${P(5)}" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 4"/><path d="${P(3)}" fill="none" stroke="var(--red)" stroke-width="2.5"/>`;
   el.setAttribute('viewBox', `0 0 ${W} ${H}`); el.innerHTML = s;
 }
+let deckKey = '', deckUrl = '';
+function deckel(T, top) { // kräftig: unter dem Luftraum bleibt weniger als die Mindesthöhe; schwach: Luftraum unter der Thermikobergrenze
+  const G = S.day && Luft.grid(T, S.day, S.set); if (!G) return ''; top = Math.round(top / 100) * 100; const key = [T.la0, T.lo0, S.day, S.set.air, S.set.xp, S.set.band, top].join(); if (key === deckKey) return deckUrl;
+  const n = G.n, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), I = g.createImageData(n, n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const id = G.id[j * n + i]; if (!id) continue; const f = G.f[id], z = T.mid[(j / 3 | 0) * T.n + (i / 3 | 0)] * 20, h = f[0] ? 0 : f[1]; if (h >= top) continue; const k = ((n - 1 - j) * n + i) * 4; I.data[k] = 214; I.data[k + 1] = 20; I.data[k + 2] = 110; I.data[k + 3] = h - z < S.set.band ? 135 : 48; }
+  g.putImageData(I, 0, 0); deckKey = key; return deckUrl = c.toDataURL();
+}
+let kart = null; // Umrechnung der Karte für Klicks
 let shadeKey = null, shadeUrl = '';
 function shade(T) { // Schummerung aus den 3-km-Zellen, Licht von Nordwesten
   if (!T) return ''; if (shadeKey === T) return shadeUrl; const n = T.n, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), I = g.createImageData(n, n);
@@ -156,10 +179,20 @@ function map(home, d) {
   s = `<rect width="${W}" height="${H}" fill="var(--bg)"/>` + s;
   if (air) { const used = []; for (const [ic, nm, x, y] of air.filter(a => /^(ED|EH|EB|LF|LO|LS|EP|LK|FY|LE|LI)/.test(a[0]) && a[4] > la0 && a[4] < la1 && a[5] > lo0 && a[5] < lo1 && /International|Oerlinghausen|Aalen|Marburg|Hahnweide|Gap|Vinon|Saint-Crépin|Barcelonnette|Sisteron|Challes|Aosta|Serres|Mollis|Zell am See|Puimoisson/.test(a[1])).map(a => [a[0], a[1], X(a[5]), Y(a[4])])) if (x > 20 && x < W - 60 && y > 20 && used.every(u => Math.hypot(u[0] - x, u[1] - y) > 62)) { used.push([x, y]); s += `<circle cx="${x}" cy="${y}" r="3" fill="var(--ink)"/><text x="${x + 6}" y="${y + 5}" style="fill:var(--ink);font-size:15px">${esc(ic)}</text>`; } }
   const HX = S.mode === 'comp' ? [] : [home], G = cur.terrain, sh = shade(G); if (sh) s += `<image href="${sh}" x="${X(G.lo0)}" y="${Y(G.la1)}" width="${X(G.lo1) - X(G.lo0)}" height="${Y(G.la0) - Y(G.la1)}" preserveAspectRatio="none"/>`;
-  routes.forEach((o, i) => { s += `<path d="M${o.pts.map(p => `${X(p[1]).toFixed(1)} ${Y(p[0]).toFixed(1)}`).join('L')}" fill="none" stroke="var(--bg)" stroke-width="7"/><path d="M${o.pts.map(p => `${X(p[1]).toFixed(1)} ${Y(p[0]).toFixed(1)}`).join('L')}" fill="none" stroke="${RC[i]}" stroke-width="3.5" stroke-linejoin="round"/>`; });
+  const top = Math.max(1500, dayX()?.c.top || 0), dk = deckel(G, top); if (dk) s += `<image href="${dk}" x="${X(G.lo0)}" y="${Y(G.la1)}" width="${X(G.lo1) - X(G.lo0)}" height="${Y(G.la0) - Y(G.la1)}" preserveAspectRatio="none"/>`;
+  for (const w of S.set.lw ? Luft.wiesen(S.set.lw) : []) if (w.lat > la0 && w.lat < la1 && w.lon > lo0 && w.lon < lo1) s += `<circle cx="${X(w.lon).toFixed(1)}" cy="${Y(w.lat).toFixed(1)}" r="2.4" fill="${w.kat === 'A' ? 'light-dark(#0b7a3b,#5fdc8f)' : 'light-dark(#a86a00,#e8b04c)'}" stroke="var(--bg)" stroke-width=".6"/>`;
+  kart = {W, H, la0, la1, lo0, lo1}; $('mapLeg').textContent = [dk && `Rosa: Lufträume unter ${f0(Math.round(top / 100) * 100)} m, kräftig ohne nutzbare Höhe darunter.`, S.set.lw && Luft.anzahlWiesen && `Punkte: Landewiesen${S.set.lw === 'AB' ? ', grün Kategorie A, orange Kategorie B' : ' Kategorie A'}.`, 'Gestrichelt: seitliches Ausweichen.', 'Tippe auf die Karte für Einzelheiten.'].filter(Boolean).join(' ');
+  routes.forEach((o, i) => { s += `<path d="M${o.pts.map(p => `${X(p[1]).toFixed(1)} ${Y(p[0]).toFixed(1)}`).join('L')}" fill="none" stroke="var(--bg)" stroke-width="7"/><path d="M${o.pts.map(p => `${X(p[1]).toFixed(1)} ${Y(p[0]).toFixed(1)}`).join('L')}" fill="none" stroke="${RC[i]}" stroke-width="3.5" stroke-linejoin="round"/>`;
+    const L = o.r?.log || []; if (S.set.air && L.length > 2) s += `<path d="M${L.map(q => `${X(q[7]).toFixed(1)} ${Y(q[6]).toFixed(1)}`).join('L')}" fill="none" stroke="${RC[i]}" stroke-width="1.5" stroke-dasharray="4 3" opacity=".85"/>`; });
   for (const p of HX) s += `<circle cx="${X(p[1])}" cy="${Y(p[0])}" r="7" fill="var(--ink)" stroke="var(--bg)" stroke-width="3"/>`;
   s += `<text x="10" y="${H - 12}" style="fill:var(--ink);font-size:15px">Norden oben, rund ${Math.round(kx / 10) * 10} × ${Math.round(ky / 10) * 10} km. Maximum ${f1(any)} m/s</text>`; el.setAttribute('viewBox', `0 0 ${W} ${H}`); el.innerHTML = s;
 }
+$('map').onclick = e => { // Lufträume und Landewiesen an der getippten Stelle
+  if (!kart || !cur) return; const b = $('map').getBoundingClientRect(), K = kart, lo = K.lo0 + (e.clientX - b.left) / b.width * (K.lo1 - K.lo0), la = K.la1 - (e.clientY - b.top) / b.height * (K.la1 - K.la0), wd = Luft.wtag(S.day);
+  const A = Luft.query(la, lo, boden(la, lo)), m = z => z <= 0 ? 'Boden' : f0(z) + ' m', W = S.set.lw ? Luft.wiesen(S.set.lw).map(w => [Core.dist([la, lo], [w.lat, w.lon]), w]).filter(x => x[0] < 15).sort((p, q) => p[0] - q[0]).slice(0, 5) : [];
+  $('spot').innerHTML = `<p><b>${la.toFixed(2)} N, ${lo.toFixed(2)} O</b>, Gelände um ${f0(boden(la, lo))} m</p>` + (A.length ? `<table><thead><tr><th>Luftraum</th><th>Art</th><th>Von</th><th>Bis</th><th>Strecke</th></tr></thead><tbody>${A.map(({a, lim}) => `<tr><td>${esc(a.n)}</td><td>${ART[a.k]}</td><td>${m(lim[0])}</td><td>${lim[1] > 9000 ? 'über 9.000 m' : m(lim[1])}</td><td>${Luft.sperrt(a, wd, S.set) ? 'meidet' : 'nur Hinweis'}</td></tr>`).join('')}</tbody></table>` : `<p>${Luft.da ? 'Kein erfasster Luftraum an dieser Stelle.' : 'Luftraumdaten fehlen.'}</p>`)
+    + (W.length ? `<table><thead><tr><th>Landewiese</th><th>Entfernung</th><th>Bahn</th><th>Geprüft</th></tr></thead><tbody>${W.map(([d, w]) => `<tr><td>${esc(w.name)} (Kat ${esc(w.kat)})<br><small class="mut">${esc(w.desc)}</small></td><td>${f0(d)} km</td><td>${w.len ? f0(w.len) + ' m' : '–'}${w.dir != null ? `, ${String(w.dir).padStart(3, '0')}°` : ''}</td><td>${w.jahr || '–'}</td></tr>`).join('')}</tbody></table>` : '');
+};
 /* Platz- und Wendepunktsuche */
 let pick = null;
 async function open(title, cb) { pick = cb; $('dlgT').textContent = title; $('q').value = ''; $('dlg').showModal(); hits(); if (!air) { await airReady; hits(); } }
@@ -195,6 +228,9 @@ $('models').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) ret
 $('days').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; S.day = b.dataset.d; save(); for (const x of $('days').children) x.setAttribute('aria-pressed', x === b); renderDay(); renderRoutes(); };
 $('bLive').onclick = () => { S.live = true; S.day = null; load(); }; [$('bDemo'), $('bDemo2')].forEach((b, i) => { b.onclick = () => { S.live = false; S.demo = i; S.day = null; load(); }; });
 $('mFree').onclick = () => { S.mode = 'free'; save(); renderRoutes(); }; $('mComp').onclick = () => { S.mode = 'comp'; save(); renderRoutes(); };
+const luftV = () => { $('air').value = S.set.air; $('lw').value = S.set.lw; $('xp').checked = !!S.set.xp; $('lw').disabled = !Luft.anzahlWiesen; $('air').disabled = !Luft.da; const alt = Math.round((Date.now() / 1000 - Luft.stand) / 86400);
+  $('luftI').textContent = [Luft.da ? `Lufträume geholt am ${new Date(Luft.stand * 1000).toLocaleDateString('de-DE')}.${alt > 35 ? ` Das ist ${alt} Tage her, bitte ./start.command --luftraum ausführen.` : ''}` : 'Luftraumdaten fehlen: ./start.command --luftraum holt sie.', Luft.anzahlWiesen ? `${f0(Luft.anzahlWiesen)} Landewiesen geladen.` : 'Landewiesen fehlen: CUPX-Dateien in den Ordner landewiesen legen und ./start.command --landewiesen ausführen.'].join(' '); };
+luftReady.then(luftV); $('air').onchange = $('lw').onchange = $('xp').onchange = () => { S.set.air = +$('air').value; S.set.lw = $('lw').value; S.set.xp = +$('xp').checked; save(); $('spot').innerHTML = ''; renderRoutes(); };
 $('hour').oninput = e => { S.hour = +e.target.value; save(); $('hLab').textContent = $('hLab').textContent.replace(/um \d+/, 'um ' + S.hour); map(homeP(), fieldDay()); };
 $('set').innerHTML = `<label class="f"><span>Flugzeugtyp</span><select id="type">${Object.keys(GLIDERS).map(n => `<option>${esc(n)}</option>`).join('')}</select><span class="sm mut" id="typeI"></span></label>`
   + SET.map(([k, n, a, b, s, u]) => `<label class="f"><span>${n}: <b id="v_${k}"></b></span><input type="range" id="s_${k}" min="${a}" max="${b}" step="${s}"></label>`).join('');

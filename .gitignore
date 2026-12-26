@@ -8,3 +8,9 @@ web/daten.neu/
 web/daten.alt/
 .venv/
 .DS_Store
+web/luftraum.json
+web/luftraum.json.neu
+web/landewiesen.json
+*.cup
+*.CUP
+*.cupx
