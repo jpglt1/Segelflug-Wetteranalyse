@@ -1,7 +1,7 @@
 'use strict';
 /* Lädt die täglich berechneten Rasterdaten und baut daraus für einen beliebigen Platz Modellvergleich, Streckenfelder und Gelände. */
 const Daten = (() => {
-  const R = 11, N = 2 * R + 1, PT = {climb: .05, top: 20, ws: 1, gust: 1, rain: .1, cape: 20}; // Fenster: 11 Rasterpunkte (rund 300 km) in jede Richtung
+  const R = 11, N = 2 * R + 1, PT = {climb: .05, top: 20, ws: 1, gust: 1, rain: .1, cape: 20, low: 1, mid: 1, high: 1, cu: 1}; // Fenster: 11 Rasterpunkte (rund 300 km) in jede Richtung
   const bytes = t => { const b = atob(t), o = new Uint8Array(b.length); for (let i = 0; i < o.length; i++) o[i] = b.charCodeAt(i); return o; };
   let idx = null;
   async function json(path, fehlt) { // fehlt: Kachel ohne Land gibt es nicht
@@ -29,12 +29,12 @@ const Daten = (() => {
       T = await json(`daten/p/${tj}_${ti}.json`, true) || {}; w = [[k, (1 - fy) * (1 - fx)], [k + 1, (1 - fy) * fx], [k + nx, fy * (1 - fx)], [k + nx + 1, fy * fx]];
     }
     for (const m in T) {
-      const M = T[m], cells = near ? 1 : M.zs.length, zs = near ? [M.zs] : M.zs, o = {init: I.init[m]}, B = Object.fromEntries(Object.keys(PT).map(k => [k, bytes(M[k])])); let z = 0, zw = 0, any = false;
+      const M = T[m], cells = near ? 1 : M.zs.length, zs = near ? [M.zs] : M.zs, o = {init: I.init[m]}, PM = Object.keys(PT).filter(k => M[k]), B = Object.fromEntries(PM.map(k => [k, bytes(M[k])])); let z = 0, zw = 0, any = false;
       for (const [k, g] of w) if (zs[k] != null) { z += zs[k] * g; zw += g; } o.elev = zw ? Math.round(z / zw) : 0;
-      for (const k in PT) o[k] = rw.map(r => { if (r < 0) return null; let s = 0, g = 0; for (const [c, q] of w) { const v = B[k][r * cells + c]; if (v !== 255) { s += v * q; g += q; } } return g > .5 ? s / g * PT[k] : null; });
+      for (const k of PM) o[k] = rw.map(r => { if (r < 0) return null; let s = 0, g = 0; for (const [c, q] of w) { const v = B[k][r * cells + c]; if (v !== 255) { s += v * q; g += q; } } return g > .5 ? s / g * PT[k] : null; });
       any = o.climb.some(v => v != null); if (any) models[m] = o;
     }
-    return {id: p.id, name: p.name, lat: p.lat, lon: p.lon, tz, days: I.days, h0, nh, generated: I.generated, models, exact: !!near};
+    return {id: p.id, name: p.name, lat: p.lat, lon: p.lon, tz, days: I.days, h0, nh, generated: I.generated, models, eigen: I.eigen || [], exact: !!near};
   }
   async function tiles(I, dir, j0, i0) { // alle Kacheln, die das Fenster berühren
     const L = [], K = I.kachel; for (let a = Math.max(0, Math.floor(j0 / K)); a * K < Math.min(I.nla, j0 + N); a++) for (let b = Math.max(0, Math.floor(i0 / K)); b * K < Math.min(I.nlo, i0 + N); b++) L.push([a, b]);

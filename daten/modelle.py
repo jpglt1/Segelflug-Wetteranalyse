@@ -138,12 +138,16 @@ def compute(mid, lats, lons, t0, t1, archive, ratio=None):
     rad = ['direct_radiation', 'diffuse_radiation'] if is_icon else ['shortwave_radiation']
     lv = [f'{v}_{l}hPa' for l in lev for v in ('temperature', 'geopotential_height')]
     wv = [f'wind_{c}_component_{l}hPa' for l in wl for c in 'uv']
-    s_names = ['temperature_2m', 'relative_humidity_2m', 'precipitation', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'wind_u_component_10m', 'wind_v_component_10m', 'wind_gusts_10m'] + rad + (['sensible_heat_flux'] if is_icon else [])
+    s_names = ['temperature_2m', 'relative_humidity_2m', 'precipitation', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'wind_u_component_10m', 'wind_v_component_10m', 'wind_gusts_10m'] + rad + (['sensible_heat_flux'] if is_icon or mid == 'gfs' else [])
     a0, a1 = (t0 // step - 1) * step, (t1 // step + 2) * step
     d = load(m, lv + wv + ['cape'], idx, a0, a1, L, step)
     sm = sfc or m; sidx = grid_index(sm, lats, lons) if sfc else idx
     d.update(load(sm, s_names, sidx, a0, a1, L, step))
     if sfc and np.isnan(d['wind_gusts_10m']).all(): d.update(load(m, ['wind_gusts_10m'], idx, a0, a1, L, step))
+    if mid == 'arome' and not archive:      # Open-Meteo führt den AROME-Wärmestrom nicht, alte Läufe gibt es nirgends frei
+        try:
+            import arome; d['sensible_heat_flux'] = arome.waermestrom(lats, lons, a0, a1)
+        except Exception as e: print('AROME-Wärmestrom fehlt, es gilt das Verhältnis aus ICON:', repr(e), file=sys.stderr, flush=True)
     zs = surface_height(sm, sidx)
     grid = np.arange(a0, a1, step, float); hrs = np.arange(t0, t1, dtype=float)
     def ip(x, shift=0.):    # rückwärtige Mittel gelten für die Intervallmitte
@@ -160,7 +164,9 @@ def compute(mid, lats, lons, t0, t1, archive, ratio=None):
     if is_icon:
         h = -d['sensible_heat_flux']
         own = np.clip(np.where(sw > 50, h / np.maximum(sw, 1), 0), 0, .6)
-    else: h = sw * (ratio if ratio is not None else .25)
+    else:
+        h = sw * (ratio if ratio is not None else .25)
+        if 'sensible_heat_flux' in d: h = np.where(np.isfinite(d['sensible_heat_flux']), d['sensible_heat_flux'], h)     # GFS und AROME: eigener Wert, nach oben positiv
     use, cu, zi, ws = thermals(d, zs, lev, h)
     u = np.mean([d[f'wind_u_component_{l}hPa'] for l in wl], 0) * 3.6; v = np.mean([d[f'wind_v_component_{l}hPa'] for l in wl], 0) * 3.6
     bl = np.hypot(u, v); rain = d['precipitation']
@@ -173,7 +179,7 @@ def compute(mid, lats, lons, t0, t1, archive, ratio=None):
     zs = np.where(np.isfinite(zs), zs, 0)
     return dict(wstar=ws, zs=zs, climb=climb, top=use, cu=cu, u=u, v=v, bl=bl, wd=(np.degrees(np.arctan2(-u, -v)) % 360), g10=d['wind_gusts_10m'] * 3.6,
                 w10=np.hypot(d['wind_u_component_10m'], d['wind_v_component_10m']) * 3.6, low=d['cloud_cover_low'], mid=d['cloud_cover_mid'], high=d['cloud_cover_high'], rain=rain, cape=d['cape'], t2=d['temperature_2m'],
-                ratio=own if is_icon else None, init=init)
+                ratio=own if is_icon else None, init=init, hfx=h, eigen=is_icon or ('sensible_heat_flux' in d and float(np.isfinite(d['sensible_heat_flux']).mean()) > .3))
 def b64(a, scale=1, off=0, null=True):
     import base64
     x = np.ravel(np.asarray(a, float)) * scale + off

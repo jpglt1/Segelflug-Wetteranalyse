@@ -4,3 +4,4 @@ s3fs==2026.9.0
 numpy==2.5.3
 pillow==13.0.0
 timezonefinder==9.2.0
+eccodes==2.51.0

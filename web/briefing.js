@@ -87,13 +87,15 @@ const Briefing = (() => {
     }
     return o;
   }
+  // Mittel einer Größe zwischen 11 und 16 Uhr
+  function mittags(P, m, d, k) { const a = P.models[m][k]; if (!a) return null; let s = 0, n = 0; for (let h = 11; h <= 16; h++) { const v = a[d * P.nh + h - P.h0]; if (v != null && Number.isFinite(+v)) { s += +v; n++; } } return n ? s / n : null; }
   // Abflugzeiten, die in allen gerechneten Modellen durchkommen und vor der Reservestunde ankommen
   function abflug(sw, bis) { const ok = sw.filter(x => x.r.every(r => r.ok && r.t <= bis)); if (!ok.length) return null; const n = ok.at(-1).t0 - ok[0].t0; return {von: ok[0].t0, bis: ok.at(-1).t0, luecke: ok.length - 1 < n / .5}; }
   // Hinweise, die nicht in die Rechnung eingehen
-  function hinweise(c, elev, vortag, w) {
+  function hinweise(c, elev, vortag, w, cu) { // cu: Anteil der Stunden 11 bis 16 Uhr mit Cumulus, null = unbekannt
     const o = [], f = x => Math.round(x), tief = c.top - elev;
     if (c.ws >= 25) {
-      const r = c.ok && tief >= 1000 ? `Reihungen möglich${w ? `, dann etwa längs zum Wind aus ${w.aus}` : ''}. Ob Cumulus entsteht, steht noch nicht in den Daten.` : '';
+      const r = c.ok && tief >= 1000 ? `Reihungen möglich${w ? `, dann etwa längs zum Wind aus ${w.aus}` : ''}. ${cu == null ? 'Ob Cumulus entsteht, steht nicht in den Daten.' : cu >= .5 ? 'Cumulus ist gerechnet, sie könnten als Wolkenstraßen sichtbar sein.' : 'Überwiegend Blauthermik gerechnet, dann ohne sichtbare Wolken.'}` : '';
       if (c.ws > 35) o.push({warn: true, t: `Starker Höhenwind (${f(c.ws)} km/h): Thermik kann zerrissen sein, Gegenwindschenkel kosten viel. ${r}`}); else if (r) o.push({t: `Höhenwind ${f(c.ws)} km/h: ${r}`});
     }
     if (vortag == null) o.push({t: 'Nasser Boden: nicht beurteilbar, der Vortag fehlt in den Daten.'});
@@ -101,6 +103,6 @@ const Briefing = (() => {
     else o.push({t: `Boden: am Vortag ${vortag < .1 ? 'kein nennenswerter Regen' : vortag.toFixed(1).replace('.', ',') + ' mm Regen'} zwischen 9 und 19 Uhr. Gemessene oder gerechnete Bodenfeuchte fehlt noch.`});
     return o;
   }
-  return {PH, phase, span, fenster, rang, varianten, wind, schenkel, sicherheit, arbeitshoehe, abflug, hinweise, richtung, gebiet, umlauf, etappen};
+  return {PH, phase, span, fenster, rang, varianten, wind, schenkel, sicherheit, arbeitshoehe, abflug, hinweise, richtung, gebiet, umlauf, etappen, mittags};
 })();
 if (typeof module !== 'undefined') module.exports = Briefing;
