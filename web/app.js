@@ -59,10 +59,25 @@ async function load() {
   if (!D.list.some(x => x.day === S.day)) S.day = (best || D.list[0]).day;
   render();
 }
+/* Plan vom Vorabend: je Platz und Tag einer, nur in diesem Browser gespeichert */
+let plaene = {}; try { plaene = JSON.parse(localStorage.sfwPlan || '{}') || {}; } catch {}
+const planKey = () => `${S.live ? pid(S.place) : 'rueckblick' + S.demo}|${S.day}`, plan_ = () => { const q = plaene[planKey()]; return q && Array.isArray(q.pts) && q.pts.length > 1 && q.pts.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1])) && q.v ? q : null; };
+const planSave = () => { const K = Object.keys(plaene); if (K.length > 60) for (const k of K.sort((a, b) => plaene[a].am - plaene[b].am).slice(0, K.length - 60)) delete plaene[k]; try { localStorage.sfwPlan = JSON.stringify(plaene); return true; } catch { return false; } };
+const planSig = () => JSON.stringify([S.set, S.off]);
+function planWerte(pts) { // Kennwerte des Tages und der Strecke nach der geladenen Prognose
+  const c = dayX().c, f = Briefing.fenster(c), d = fieldDay(), sw = d < 0 ? [] : Core.sweep(cur.fields, d, pts, S.set);
+  return {v: {von: c.ok ? c.from : null, bis: c.ok ? c.to : null, top: c.top || 0, ws: c.ws || 0, rain: c.rain || 0, geht: sw.some(x => x.r.every(r => r.ok)), abf: f ? Briefing.abflug(sw, f.bis) : null}, sw, f};
+}
+function planStand() { // Zustand der Ansicht am Flugtag
+  const q = plan_(); if (!q || fieldDay() < 0) return null; const key = planKey() + planSig() + q.am; if (cur.plan?.key === key) return cur.plan;
+  const n = planWerte(q.pts); return cur.plan = {key, q, ...n, art: !S.live ? 'rueck' : cur.point.generated <= q.gen ? 'gleich' : 'neu', u: Briefing.urteil(q.v, n.v), anders: q.sig !== planSig()};
+}
+const planB = (i, t) => `<p><button data-plan="${i}">${t}</button> <span class="sm mut" data-planmsg></span></p>`;
+const uhrT = s => new Date(s * 1000).toLocaleString('de-DE', {weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' Uhr';
 // Zeitpunkt: gewählt oder aus dem Abstand zum gewählten Tag
 const ph = () => S.ph || (S.live && cur && dayX() ? Briefing.phase(dayX().c.lead) : 'p3');
 const BW = {id: 'fybj', name: 'Bitterwasser (FYBJ)', lat: -23.875, lon: 17.9911};
-function phases() { $('fern').hidden = !S.live || !fern() || !cur; const p = ph(); document.body.dataset.phase = p; $('phases').innerHTML = Briefing.PH.map(([k, n]) => `<button data-ph="${k}" aria-pressed="${k === p}">${n}</button>`).join(''); }
+function phases() { luftV(); $('fern').hidden = !S.live || !fern() || !cur; const p = ph(); document.body.dataset.phase = p; $('phases').innerHTML = Briefing.PH.map(([k, n]) => `<button data-ph="${k}" aria-pressed="${k === p}">${n}</button>`).join(''); }
 // Die drei ICON-Varianten teilen sich ein Streckenfeld
 const on = (m, have) => /^icon/.test(m) ? ['icon', 'icon_eu', 'icon_d2'].some(k => have[k] && !S.off.includes(k)) : !S.off.includes(m);
 function models(D) {
@@ -87,10 +102,16 @@ function kopf() { // Überschrift: die Entscheidung des Zeitpunkts
   const D = cur, P = D.point, B = D.best, x = dayX(), c = x.c, f = Briefing.fenster(c), p = ph(), age = (Date.now() / 1000 - P.generated) / 3600, last = D.list.at(-1).day; let v, l;
   if (p === 'p3') { v = B ? `${S.live ? 'Freihalten' : 'Im Rückblick bester Tag'}: ${tag(B)}` : `Bis ${dayN(last, 'long')}, ${dayD(last)} keine nutzbare Thermik`; l = B ? `Potenzial ${sp(B.c.min, B.c.max)} km, Einigkeit ${agree(B.c)}. ${relia(B.c)}` : `Die Mehrheit der Modelle bleibt für ${P.name} unter deinen Schwellen. `; }
   else if (p === 'px') { v = 'Was hat gestimmt?'; l = 'Werte deine Flüge aus und gleiche deinen Leistungsfaktor ab. '; }
+  else if (p === 'p0') {
+    const q = planStand();
+    if (!q) { v = f ? `${tag(x)}: Thermik von ${hm(f.von)} bis ${hm(f.ende)} Uhr` : `${tag(x)}: keine nutzbare Thermik`; l = fieldDay() < 0 ? 'Für diesen Tag gibt es noch keine Karte und keine Strecken, die Daten dafür reichen fünf Tage weit. ' : 'Für diesen Tag ist kein Plan gespeichert, deshalb zeigt die Karte nur die Tageslage. '; }
+    else if (q.art === 'rueck') { v = `Dein Plan für ${tag(x)}`; l = 'Im Rückblick ist nur ein Modelllauf archiviert. Ob der Plan am Morgen noch gehalten hätte, lässt sich hier nicht prüfen. '; }
+    else if (q.art === 'gleich') { v = `Dein Plan für ${tag(x)}: noch keine neuere Prognose`; l = 'Seit dem Speichern wurde nicht neu gerechnet, ein Vergleich ist deshalb noch nicht möglich. '; }
+    else { v = q.u.haelt ? `Plan hält: ${tag(x)}` : `Plan ändern: ${tag(x)}`; l = q.u.haelt ? (q.u.abweichungen.length ? 'Die Strecke geht weiterhin mit einer Stunde Reserve, einzelne Werte haben sich verschoben. ' : 'Keine nennenswerte Abweichung gegenüber dem gespeicherten Plan. ') : q.u.gruende[0] + '. '; }
+  }
   else if (!f) { v = `${tag(x)}: keine nutzbare Thermik`; l = 'Die Mehrheit der Modelle bleibt unter deinen Schwellen. '; }
   else if (p === 'p2') { v = `Plan für ${tag(x)}`; l = `Einigkeit ${agree(c)}, Potenzial ${sp(c.min, c.max)} km. ${relia(c)}`; }
   else if (p === 'p1') { v = f.eng ? `${tag(x)}: nur ein kurzes Fenster` : `${tag(x)}: planen von ${zeit(f)}`; l = `Eine Stunde Reserve ist am Ende schon abgezogen, die gerechnete Thermik endet um ${hm(f.ende)} Uhr. Einigkeit ${agree(c)}. `; }
-  else { v = 'Hält der Plan? Noch nicht prüfbar'; l = `Der Plan vom Vorabend wird bisher nicht gespeichert, deshalb gibt es keinen Vergleich. Unten steht der Stand für ${tag(x)} `; }
   $('verdict').textContent = v; $('lead').textContent = l + (p === 'px' ? '' : weak(p === 'p3' ? (B || D.list[0]).c : c, last)
     + (!S.live ? `Rückblick für ${P.name} mit archivierten Kurzfristprognosen aus dem Juli 2026. Die Modelle liegen hier enger beisammen als bei einer echten Mehrtagesprognose.` : !P.exact ? 'Für diesen Platz aus dem 30-km-Raster gemittelt, im Gebirge ist das gröber.' : '')
     + (S.live && fern() ? ' Alle Zeiten sind Ortszeit.' : '') + (S.live && age > 30 ? ` Achtung: Die Daten sind ${f0(age)} Stunden alt.` : ''));
@@ -125,7 +146,9 @@ function briefing() {
   } else if (p === 'p1') {
     h = `<h2>Vor der Aufgabe klären</h2><div class="facts"><div><h3>Zeitrahmen</h3><p>${f ? `Thermik ab ${hm(f.von)} Uhr. Plane die Ankunft bis ${hm(f.bis)} Uhr, gerechnetes Ende ist ${hm(f.ende)} Uhr.${f.eng ? ' Das ist für eine Strecke sehr knapp.' : ''}` : 'Kein nutzbares Fenster.'}</p></div><div><h3>Hinweise</h3>${tipps(x)}</div><div><h3>Von Hand gegenprüfen</h3><p>Steigen, Wolken und Wind in SkySight oder TopMeteo, danach NOTAM und Luftraum in der amtlichen Quelle.</p></div></div>`;
   } else if (p === 'p0') {
-    h = `<h2>Plan hält oder Plan ändern</h2>${fehlt('Der Vergleich mit dem Vorabend. Er zeigt später nur Abweichungen bei Fenster, Arbeitshöhe, Wind und Regen und nennt dann „Plan hält“ oder „Plan ändern“.')}<div class="facts"><div><h3>Heutiger Rahmen</h3><p>${f ? `Thermik ab ${hm(f.von)} Uhr, Ankunft bis ${hm(f.bis)} Uhr planen. Arbeitshöhe bis ${f0(c.top)} m, Wind in der Höhe um ${f0(c.ws)} km/h.` : 'Kein nutzbares Fenster.'}</p></div><div><h3>Hinweise</h3>${tipps(x)}</div></div>`;
+    const q = planStand(), li = L => L.map(s => `<p>${esc(s)}.</p>`).join('');
+    h = q?.art === 'neu' ? `<h2>${q.u.haelt ? 'Plan hält' : 'Plan ändern'}</h2>${q.u.haelt ? '' : `<div class="warn">${li(q.u.gruende)}</div>`}<h3>Abweichungen zum gespeicherten Plan</h3>${q.u.abweichungen.length ? li(q.u.abweichungen) : '<p>Fenster, Arbeitshöhe, Wind und Regen liegen nahe an den gespeicherten Werten.</p>'}${q.anders ? '<p class="warn">Flugzeug, Schwellen oder Modellauswahl sind seit dem Speichern geändert. Ein Teil der Abweichung kann daher kommen.</p>' : ''}<p class="sm mut">Plan mit der Prognose von ${uhrT(q.q.gen)}, jetzt ${uhrT(cur.point.generated)}. Genannt wird, was sich um mindestens 1 Stunde, 300 m, 10 km/h oder 1 mm ändert. Diese Schwellen sind gesetzt und noch nicht an Flügen geprüft.</p>` : '<h2>Stand am Flugtag</h2>';
+    h += `<div class="facts"><div><h3>Heutiger Rahmen</h3><p>${f ? `Thermik ab ${hm(f.von)} Uhr, Ankunft bis ${hm(f.bis)} Uhr planen. Arbeitshöhe bis ${f0(c.top)} m, Wind in der Höhe um ${f0(c.ws)} km/h.` : 'Kein nutzbares Fenster.'}</p></div><div><h3>Hinweise</h3>${tipps(x)}</div></div>`;
   }
   $('brief').innerHTML = h;
 }
@@ -168,17 +191,18 @@ function idee(o, i, plan) { // eine Streckenidee mit Spanne und Sicherheit
   const c = dayX().c, s = Briefing.sicherheit(o, c, cur.terrain), mid = o.s.brg + (o.s.type === 'tri' ? 30 * o.s.dir : 0), n = NAMES[cur.fields[0].model], f = Briefing.fenster(c), lo = o.alt ? Math.min(o.km, o.alt) : o.km, d = fieldDay();
   const weite = o.alt ? sp(o.km, o.alt) + ' km' : `um ${f0(Briefing.span(o.km, o.km).a)} km`, k = Math.floor(lo * .085) * 10, ab = !plan && f && k >= 80 && Briefing.abflug(Core.sweep(o.alt ? cur.fields : [cur.fields[0]], d, Core.shape(homeP(), o.s, k), S.set), f.bis);
   const Fr = o.alt ? cur.fields : [cur.fields[0]], u = o.s.type === 'tri' && f && k >= 80 ? (o.umlauf ||= Briefing.umlauf(Fr, d, Core.shape(homeP(), o.s, k), S.set, f.bis, f.ende)) : null; o.pfeil = u && (u.art === 'klar' || u.art === 'nur') ? u.gut.uhr : null;
+  let pp = ab ? Core.shape(homeP(), o.s, k) : o.pts; if (o.pfeil != null && Briefing.uhr(pp) !== o.pfeil) pp = [...pp].reverse(); o.planPts = pp;
   return `<div class="route"><div class="row"><span class="dot" style="background:${RC[i]}"></span><b class="km">${plan ? `Plan ${'AB'[i]}: ` : ''}${weite}</b>${routes.length > 1 ? `<button data-fokus="${i}" style="margin-left:auto"></button>` : ''}</div><p><b>${o.s.type === 'or' ? 'Zielrück' : 'Dreieck'} Richtung ${Briefing.richtung(mid)}, Verlässlichkeit ${s.stufe}</b>${s.gruende.length ? `: ${s.gruende.join(', ')}` : ': Modelle einig, keine knappe Stelle gefunden'}.${o.alt === 0 ? ` Nur nach ${n} fliegbar, ECMWF sieht diese Strecke nicht.` : o.alt == null ? ` Nur nach ${n} gerechnet.` : ''}</p>`
     + (plan ? '' : `<p>${ab ? `Mit etwas Luft, also rund ${f0(k)} km: ${ab_(ab)}, Ankunft vor ${hm(f.bis)} Uhr.` : `Auch auf rund ${f0(k)} km verkürzt findet die Rechnung keinen Abflug mit Ankunft vor der Reservestunde.`}</p>`)
     + (u ? rumText(u, Fr, d).replace('</p>', ` <span class="mut">Verglichen auf rund ${f0(k)} km.</span></p>`) : '')
-    + `<details><summary>Gezeichnete Variante nach ${n}</summary><p>${f0(o.km)} km über ${esc(o.pts.slice(1, -1).map(p => near(p)).join(' und '))}, Abflug ${hm(o.t0)}, Ankunft ${hm(o.r.t)} Uhr. ${tight(o.r)}${o.s.type === 'or' && o.km > 540 ? ' Die Suche endet am Rand des 300-km-Umkreises.' : ''}${lage(o.r)}</p>${winde(o.pts, o.r)}</details></div>`;
+    + `<details><summary>Gezeichnete Variante nach ${n}</summary><p>${f0(o.km)} km über ${esc(o.pts.slice(1, -1).map(p => near(p)).join(' und '))}, Abflug ${hm(o.t0)}, Ankunft ${hm(o.r.t)} Uhr. ${tight(o.r)}${o.s.type === 'or' && o.km > 540 ? ' Die Suche endet am Rand des 300-km-Umkreises.' : ''}${lage(o.r)}</p>${winde(o.pts, o.r)}</details>${plan ? '' : planB(i, `Als Plan speichern${ab ? `, rund ${f0(k)} km` : ''}`)}</div>`;
 }
 function winde(pts, r) { const L = Briefing.schenkel(cur.fields[0], fieldDay(), pts, r?.log || []); return L.length ? `<p>Wind je Schenkel: ${L.map(q => { const w = Math.round(q.laengs); return `nach ${q.nach} ${Math.abs(w) < 5 ? 'kaum Einfluss' : `${Math.abs(w)} km/h ${w > 0 ? 'Rückenwind' : 'Gegenwind'}`}`; }).join(', ')}.</p>` : ''; }
 const dayX = () => cur?.list?.find(x => x.day === S.day);
 function renderDay() {
   const x = dayX(), P = cur.point, c = x.c, fremd = ['arome', 'ecmwf', 'gfs'].filter(m => x.st[m] && !(P.eigen || []).includes(m)).map(m => NAMES[m]); $('eigenT').textContent = `Das Steigen ist unsere Schätzung aus Thermikhöhe und Wärmestrom.${fremd.length ? ` ${fremd.join(' und ')} ${fremd.length > 1 ? 'haben' : 'hat'} hier keinen eigenen Wärmestrom und ${fremd.length > 1 ? 'übernehmen' : 'übernimmt'} das Verhältnis zur Strahlung aus ICON, ${fremd.length > 1 ? 'sind' : 'ist'} beim Steigen also nicht unabhängig.` : ''}`; $('secDay').hidden = false;
   $('dTitle').textContent = `${dayN(x.day, 'long')}, ${dayD(x.day)}`;
-  $('dSub').textContent = c.ok ? `Stärkste Stunde ab ${c.peak} Uhr, Arbeitshöhe bis ${f0(c.top)} m, Wind in der Höhe um ${f0(c.ws)} km/h. ${c.n} ${c.n === 1 ? 'Modellfamilie' : 'unabhängige Modellfamilien'}, Einigkeit ${agree(c)}. ${relia(c)}` : `Keine nutzbare Thermik in der Mehrheit der Modelle. Wind in der Höhe um ${f0(c.ws)} km/h.`;
+  $('dSub').textContent = c.ok ? `Stärkste Stunde ab ${c.peak} Uhr, Arbeitshöhe bis ${f0(c.top)} m, Wind in der Höhe um ${f0(c.ws)} km/h. ${c.n} ${c.n === 1 ? 'Modellfamilie' : fern() ? 'Modelle' : 'unabhängige Modellfamilien'}, Einigkeit ${agree(c)}. ${relia(c)}` : `Keine nutzbare Thermik in der Mehrheit der Modelle. Wind in der Höhe um ${f0(c.ws)} km/h.`;
   const w = []; if (c.ws > 35 && !fern()) w.push(`Zum starken Höhenwind, Vergleich NRW: An 25 solchen Wochenendtagen 2025 und 2026 lag die Tagesbestweite an 16 bei höchstens rund 300 km und an 5 ab 500 km.`); if (c.gust > 45) w.push(`Böen bis ${f0(c.gust)} km/h am Boden, Start und Landung prüfen.`); if (c.rain > 1) w.push(`Regen möglich (Median ${f1(c.rain)} mm zwischen 9 und 19 Uhr).`); if (c.cape > 500) w.push(`Hohe Labilität (CAPE ${f0(c.cape)} J/kg): Überentwicklung und Gewitter möglich.`);
   $('warns').innerHTML = w.map(t => `<p class="warn">${esc(t)}</p>`).join('');
   $('mods').innerHTML = Object.keys(NAMES).filter(m => x.st[m]).map(m => { const s = x.st[m]; return `<tr><td><span class="dot" style="background:${COL[m]}"></span>${NAMES[m]}</td><td>${s.hours ? s.from + '–' + s.to : 'keins'}</td><td>${s.hours ? f1(s.best) : '–'}</td><td>${s.hours ? f0(s.top) : '–'}</td><td><b>${f0(s.km)}</b></td></tr>`; }).join('');
@@ -200,23 +224,32 @@ function chart(x, P) {
   $('chart').setAttribute('viewBox', `0 0 ${W} ${H}`); $('chart').innerHTML = s;
 }
 function naechste(p, n = 1, bekannt = false, weit = 18) { // Punkte zum Ansteuern: geladene Wendepunkte, Flugplätze, Orte. Geladene zählen am meisten, große Orte mehr als kleine, mit bekannt noch deutlicher
-  const L = [], add = (o, plus) => { if (Math.abs(o.lat - p[0]) > .3) return; const km = Core.dist(p, [o.lat, o.lon]); if (km <= weit) L.push({...o, km, rang: km - plus}); };
+  const L = [], add = (o, plus) => { if (Math.abs(o.lat - p[0]) > weit / 100) return; const km = Core.dist(p, [o.lat, o.lon]); if (km <= weit) L.push({...o, km, rang: km - plus}); };
   for (const q of cupPts) add({name: q.name, lat: q.lat, lon: q.lon, art: 'Wendepunkt'}, 12);
-  for (const a of air || []) add({name: Grund.kurz(a[1]) + (a[0] ? ` (${a[0]})` : ''), lat: a[4], lon: a[5], art: 'Flugplatz'}, a[0] ? 4 : 0);
+  for (const a of air || []) if (/\p{L}{2}/u.test(a[1])) add({name: Grund.kurz(a[1]) + (a[0] ? ` (${a[0]})` : ''), lat: a[4], lon: a[5], art: 'Flugplatz'}, a[0] ? 4 : 0);
   for (const [name, la, lo, pop] of Grund.daten(geb_())?.orte || []) add({name, lat: la / 1000, lon: lo / 1000, art: 'Ort'}, Math.log10(Math.max(1, pop)) * (bekannt ? 6 : 2.5) - (bekannt ? 15 : 4));
   return L.sort((a, b) => a.rang - b.rang).slice(0, n);
 }
-const near = (p, bei) => { const q = naechste(p, 1, true)[0]; return q ? (bei && q.km > 3 ? 'bei ' : '') + q.name : grad(p[0], p[1]); };
+const near = (p, bei) => { const q = naechste(p, 1, true)[0] || fern() && naechste(p, 1, true, 60)[0]; return q ? q.km > 18 ? `${f0(q.km)} km von ${q.name}` : (bei && q.km > 3 ? 'bei ' : '') + q.name : grad(p[0], p[1]); };
 const homeP = () => S.live || !cur ? [S.place.lat, S.place.lon] : [cur.point.lat, cur.point.lon];
 const fieldDay = () => cur?.fields[0]?.days.indexOf(S.day) ?? -1;
 const srcs = () => cur ? cur.fields.map(F => NAMES[F.model]).join(' und ') : 'ICON und ECMWF', forced = () => cur?.forced ? ' Strecken gibt es nur nach ICON und ECMWF, deshalb gelten hier diese beiden trotz deiner Auswahl.' : '';
 function renderRoutes() {
-  const p = ph(); if (p !== 'p1' && p !== 'p2') { routes = []; return; } // nur dort sind Karte und Ideen sichtbar
-  const plan = p === 'p2', comp = !plan && S.mode === 'comp', d = fieldDay(), home = homeP(), X = cur && dayX(), fe = X && Briefing.fenster(X.c);
+  const p = ph(); if (p !== 'p1' && p !== 'p2' && p !== 'p0') { routes = []; return; } // nur dort sind Karte und Ideen sichtbar
+  const plan = p === 'p2', comp = p === 'p1' && S.mode === 'comp', d = fieldDay(), home = homeP(), X = cur && dayX(), fe = X && Briefing.fenster(X.c);
   $('mFree').setAttribute('aria-pressed', !comp); $('mComp').setAttribute('aria-pressed', comp); for (const b of [$('mFree'), $('mComp')]) b.className = b.getAttribute('aria-pressed') === 'true' ? 'pri' : '';
-  $('comp').hidden = !comp; routes = []; $('rTitle').textContent = comp ? 'Wann abfliegen?' : plan ? 'Plan A und Plan B' : 'Streckenideen'; $('hour').value = S.hour; $('hLab').textContent = `Steigen um ${S.hour} Uhr (nach ${cur?.fields[0] ? NAMES[cur.fields[0].model] : 'ICON'})`;
+  $('comp').hidden = !comp; routes = []; $('rTitle').textContent = comp ? 'Wann abfliegen?' : p === 'p0' ? 'Karte des Tages' : plan ? 'Plan A und Plan B' : 'Streckenideen'; $('hour').value = S.hour; $('hLab').textContent = `Steigen um ${S.hour} Uhr (nach ${cur?.fields[0] ? NAMES[cur.fields[0].model] : 'ICON'})`;
   let h = ''; const none = !cur ? 'Für diesen Platz liegen noch keine Streckendaten vor.' : d < 0 ? 'Streckendaten reichen nur fünf Tage voraus. Für diesen Tag gibt es nur den Modellvergleich.' : '';
-  if (comp) {
+  if (p === 'p0') {
+    const q = none ? null : planStand(); $('rSub').textContent = none ? '' : `Steigen nach der aktuellsten geladenen Prognose${S.live ? ` (berechnet ${uhrT(cur.point.generated)})` : ''}${q ? ', dazu deine geplante Strecke' : ''}.`;
+    if (none) h = `<p>${none}</p>`;
+    else if (!q) h = '<p>Kein Plan gespeichert. In der Ansicht „Vorabend“ speicherst du eine Streckenidee oder deine eigene Aufgabe als Plan. Hier siehst du sie dann auf der Karte und erfährst nach der nächsten Rechnung, ob sie noch passt.</p><p><button data-vor>Zum Vorabend</button></p>';
+    else {
+      const sc = x => Math.min(...x.r.map(r => r.v)), ok = q.sw.filter(x => x.r.every(r => r.ok)), rz = q.f ? ok.filter(x => x.r.every(r => r.t <= q.f.bis)) : [], b = (rz.length ? rz : ok).sort((a, c) => sc(c) - sc(a))[0], r = b ? b.r[0] : [...q.sw].sort((a, c) => c.r[0].km - a.r[0].km)[0]?.r[0];
+      routes = [{pts: q.q.pts, pfeil: null, t0: b?.t0, r}];
+      h = `<div class="route"><b class="km">${f0(q.q.km)} km</b><p><b>${esc(q.q.namen.join(' – '))}</b></p><p>${b ? `Schnellster Abflug ${rz.length ? 'mit einer Stunde Reserve' : 'ohne Reserve'}: ${hm(b.t0)} Uhr, Ankunft gegen ${hm(Math.max(...b.r.map(e => e.t)))} Uhr, ${f0(sc(b))} km/h.` : 'Nach der geladenen Prognose ist die Strecke in keinem Zeitfenster zu schaffen.'}${q.v.abf ? ` ${ab_(q.v.abf)}, Ankunft bis ${hm(q.f.bis)} Uhr.` : ''}${r ? tight(r) : ''}${b ? lage(r) : ''}</p>${b ? winde(q.q.pts, r) : ''}<p class="sm mut">Gespeichert ${uhrT(q.q.am)}.</p><p><button data-planweg>Plan löschen</button></p></div>`;
+    }
+  } else if (comp) {
     $('rSub').textContent = `Abflug alle 30 Minuten durchgerechnet, mit ${srcs()}. Der erste Punkt ist der Abflug, der letzte das Ziel.${forced()}`;
     $('tps').innerHTML = S.task.map((p, i) => `<div class="tp"><span>${esc(p.name)}</span><button data-up="${i}" aria-label="${esc(p.name)} nach oben" ${i ? '' : 'disabled'}>↑</button><button data-rm="${i}" aria-label="${esc(p.name)} entfernen">×</button></div>`).join('') || `<p>Noch keine Aufgabe. Füge Abflug, Wendepunkte und Ziel hinzu oder lade die CUP-Datei des Wettbewerbs.</p>`;
     if (none) h = `<p>${none}</p>`;
@@ -226,6 +259,7 @@ function renderRoutes() {
       const far = sw.some(x => x.r[0].why === 'außerhalb der Daten');
       h = `<p><b>${f0(km)} km.</b> ${b ? `Bester Abflug ${hm(b.t0)} Uhr: ${f0(sc(b))} km/h, Ankunft gegen ${hm(Math.max(...b.r.map(r => r.t)))} Uhr. Schwächste Stelle ${f1(b.r[0].minC)} m/s bei Kilometer ${f0(b.r[0].minAt)}.${tight(b.r[0])}${rahmen(sw, fe)}${winde(pts, b.r[0]).replace(/<\/?p>/g, ' ')}${lage(b.r[0])}` : sw.some(x => x.r[0].why === 'Luftraum') ? 'Die Aufgabe scheitert am Luftraum: ' + sperre(sw.map(x => x.r[0]).filter(x => x.why === 'Luftraum').sort((p, q) => q.km - p.km)[0]) : far ? 'Die Aufgabe reicht über das 300-km-Feld um den Platz hinaus. Wähle einen Platz näher an der Aufgabe.' : sw.some(x => /Gelände|Landeplatz/.test(x.r[0].why || '')) ? 'Die Aufgabe scheitert am Gelände: ' + whyAt(sw.map(x => x.r[0]).filter(x => /Gelände|Landeplatz/.test(x.why || '')).sort((p, q) => q.km - p.km)[0]) : `In keinem Zeitfenster ist die Aufgabe nach ${srcs()} zu schaffen.`}</p>`
         + sw.map(x => { const o = x.r.every(r => r.ok), p = Math.min(...x.r.map(r => r.km)) / km; return `<div class="sw"><span>${hm(x.t0)}</span><span class="t"><i style="width:${o ? 100 * sc(x) / vm : 100 * p}%;background:${o ? 'var(--red)' : 'var(--mut)'}"></i></span><span class="sm">${o ? f0(sc(x)) + ' km/h' : p < .01 ? 'kein Start' : 'Ende bei ' + f0(p * km) + ' km'}</span></div>`; }).join('');
+      h += planB(-1, 'Diese Aufgabe als Plan speichern');
       const u = fe && Briefing.umlauf(cur.fields, d, pts, S.set, fe.bis, fe.ende); if (u) h = h.replace(/(<div class="sw">)/, () => rumText(u, cur.fields, d) + '<div class="sw">');
       routes = [{pts, pfeil: u && (u.art === 'klar' || u.art === 'nur') ? u.gut.uhr : null, t0: b?.t0, r: b ? b.r[0] : [...sw].sort((p, q) => q.r[0].km - p.r[0].km)[0].r[0]}];
     }
@@ -293,7 +327,7 @@ function map(home, d) {
   s += Grund.linien(geb_(), {la0, la1, lo0, lo1}, X, Y); const frei = [];
   const top = Math.max(1500, dayX()?.c.top || 0), dk = deckel(G, top); if (dk) s += `<image href="${dk}" x="${X(G.lo0)}" y="${Y(G.la1)}" width="${X(G.lo1) - X(G.lo0)}" height="${Y(G.la0) - Y(G.la1)}" preserveAspectRatio="none"/>`;
   for (const w of S.set.lw ? Luft.wiesen(S.set.lw) : []) if (w.lat > la0 && w.lat < la1 && w.lon > lo0 && w.lon < lo1) s += `<circle cx="${X(w.lon).toFixed(1)}" cy="${Y(w.lat).toFixed(1)}" data-r="2.4" fill="${w.kat === 'A' ? 'light-dark(#0b7a3b,#5fdc8f)' : 'light-dark(#a86a00,#e8b04c)'}" stroke="var(--bg)" stroke-width=".6"/>`;
-  kart = {W, H, la0, la1, lo0, lo1}; $('mapLeg').textContent = [dk && `Rosa: Lufträume unter ${f0(Math.round(top / 100) * 100)} m, kräftig ohne nutzbare Höhe darunter.`, !fern() && S.set.lw && Luft.anzahlWiesen && `Punkte: Landewiesen${S.set.lw === 'AB' ? ', grün Kategorie A, orange Kategorie B' : ' Kategorie A'}.`, 'Gestrichelt: seitliches Ausweichen.', routes.some(o => o.pfeil != null) && 'Pfeile: empfohlene Umlaufrichtung.', `Stärkstes Steigen auf der ganzen Karte ${f1(any)} m/s.`, (lo1 > fo1 || lo0 < fo0 || la1 > fa1 || la0 < fa0) && 'Der leere Rand liegt außerhalb der Wetterdaten.', 'Zoomen: Knöpfe, Doppelklick oder zwei Finger, dann Karte ziehen.', 'Tippe auf die Karte für Einzelheiten.'].filter(Boolean).join(' ');
+  kart = {W, H, la0, la1, lo0, lo1}; $('mapLeg').textContent = [dk && !fern() && `Rosa: Lufträume unter ${f0(Math.round(top / 100) * 100)} m, kräftig ohne nutzbare Höhe darunter.`, !fern() && S.set.lw && Luft.anzahlWiesen && `Punkte: Landewiesen${S.set.lw === 'AB' ? ', grün Kategorie A, orange Kategorie B' : ' Kategorie A'}.`, 'Gestrichelt: seitliches Ausweichen.', routes.some(o => o.pfeil != null) && 'Pfeile: empfohlene Umlaufrichtung.', `Stärkstes Steigen auf der ganzen Karte ${f1(any)} m/s.`, (lo1 > fo1 || lo0 < fo0 || la1 > fa1 || la0 < fa0) && 'Der leere Rand liegt außerhalb der Wetterdaten.', 'Zoomen: Knöpfe, Doppelklick oder zwei Finger, dann Karte ziehen.', 'Tippe auf die Karte für Einzelheiten.'].filter(Boolean).join(' ');
   routes.forEach((o, i) => { s += `<g opacity="${fokus == null || fokus === i ? 1 : .18}"><path d="M${o.pts.map(p => `${X(p[1]).toFixed(1)} ${Y(p[0]).toFixed(1)}`).join('L')}" fill="none" stroke="var(--bg)" data-w="7"/><path d="M${o.pts.map(p => `${X(p[1]).toFixed(1)} ${Y(p[0]).toFixed(1)}`).join('L')}" fill="none" stroke="${RC[i]}" data-w="3.5" stroke-linejoin="round"/>`;
     const L = o.r?.log || []; if (S.set.air && L.length > 2) s += `<path d="M${L.map(q => `${X(q[7]).toFixed(1)} ${Y(q[6]).toFixed(1)}`).join('L')}" fill="none" stroke="${RC[i]}" data-w="1.5" data-dash="4 3" opacity=".85"/>`; s += '</g>'; });
   routes.forEach((o, i) => { if (o.pfeil == null || fokus != null && fokus !== i) return; // Pfeile in der empfohlenen Umlaufrichtung
@@ -306,7 +340,14 @@ function map(home, d) {
   const xs = Q.map(p => X(p[1])), ys = Q.map(p => Y(p[0]));
   el.innerHTML = s; Karte.setze(el, {W, H, kx, ky, key: JSON.stringify([la0, lo0, fokus, routes.map(o => o.pts)]), gebiet: geb_(), geo: {la0, la1, lo0, lo1}, kand: Grund.kandidaten(geb_(), {la0, la1, lo0, lo1}, air), frei, fit: Q.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null});
 }
-$('routes').onclick = e => { const b = e.target.closest('[data-fokus]'); if (!b) return; const i = +b.dataset.fokus; fokus = fokus === i ? null : i; fokusB(); map(homeP(), fieldDay()); profile(); if (innerWidth <= 900) $('map').parentNode.scrollIntoView({block: 'start'}); };
+function planNimm(i, b) {
+  const q = i < 0 ? S.task.map(p => [p.lat, p.lon]) : routes[i].planPts; let km = 0; for (let j = 1; j < q.length; j++) km += Core.dist(q[j - 1], q[j]);
+  const heim = S.live ? S.place.name : cur.point.name, namen = i < 0 ? S.task.map(p => p.name) : q.map((p, j) => j === 0 || j === q.length - 1 ? heim : near(p));
+  plaene[planKey()] = {pts: q, namen, km, am: Date.now() / 1000, gen: cur.point.generated || 0, sig: planSig(), v: planWerte(q).v}; const ok = planSave();
+  for (const m of $('routes').querySelectorAll('[data-planmsg]')) m.textContent = ''; b.parentNode.querySelector('[data-planmsg]').textContent = ok ? `Gespeichert für ${tag(dayX())} Du findest den Plan unter „Am Flugtag früh“.` : 'Der Browser konnte den Plan nicht dauerhaft speichern.';
+}
+$('routes').onclick = e => { const pb = e.target.closest('[data-plan]'); if (pb) return planNimm(+pb.dataset.plan, pb); if (e.target.closest('[data-planweg]')) { delete plaene[planKey()]; planSave(); cur.plan = null; return show(); } if (e.target.closest('[data-vor]')) { S.ph = 'p1'; show(); return $('phases').scrollIntoView({block: 'start'}); }
+  const b = e.target.closest('[data-fokus]'); if (!b) return; const i = +b.dataset.fokus; fokus = fokus === i ? null : i; fokusB(); map(homeP(), fieldDay()); profile(); if (innerWidth <= 900) $('map').parentNode.scrollIntoView({block: 'start'}); };
 let punktL = [];
 function punkte(p) { punktL = naechste(p, 5); return punktL.length ? `<h3>Als Wendepunkt nehmen</h3><div class="list">${punktL.map((q, i) => `<button data-tp="${i}">${esc(q.name)} <small class="mut">${q.art}, ${f0(q.km)} km neben der Stelle</small></button>`).join('')}</div><p class="sm mut" id="tpI"></p>` : ''; }
 $('spot').onclick = e => { const b = e.target.closest('[data-tp]'); if (!b) return; const {name, lat, lon} = punktL[b.dataset.tp], h = {name: S.live ? S.place.name : cur.point.name, lat: homeP()[0], lon: homeP()[1]}, T = S.task, zu = T.length > 1 && Core.dist([T[0].lat, T[0].lon], [T.at(-1).lat, T.at(-1).lon]) < 1;
@@ -358,7 +399,7 @@ $('bNam').onclick = () => { if (Daten.gebiet(S.place).id !== 'namibia') S.place 
 $('bLive').onclick = () => { if (Daten.gebiet(S.place).id === 'namibia') S.place = S.places.find(p => Daten.gebiet(p).id === 'europa') || HOME; S.live = true; S.day = S.ph = null; load(); }; [$('bDemo'), $('bDemo2')].forEach((b, i) => { b.onclick = () => { S.live = false; S.demo = i; S.day = S.ph = null; load(); }; });
 $('mFree').onclick = () => { S.mode = 'free'; save(); renderRoutes(); }; $('mComp').onclick = () => { S.mode = 'comp'; save(); renderRoutes(); };
 const luftV = () => { $('air').value = S.set.air; $('lw').value = S.set.lw; $('xp').checked = !!S.set.xpdr; $('lw').disabled = !Luft.anzahlWiesen; $('air').disabled = !Luft.da; const alt = Math.round((Date.now() / 1000 - Luft.stand) / 86400);
-  $('luftI').textContent = [Luft.da ? `Lufträume geholt am ${new Date(Luft.stand * 1000).toLocaleDateString('de-DE')}.${alt > 35 ? ` Das ist ${alt} Tage her, bitte ./start.command --luftraum ausführen.` : ''}` : 'Luftraumdaten fehlen: ./start.command --luftraum holt sie.', Luft.anzahlWiesen ? `${f0(Luft.anzahlWiesen)} Landewiesen geladen.` : 'Landewiesen fehlen: CUPX-Dateien in den Ordner landewiesen legen und ./start.command --landewiesen ausführen.'].join(' '); };
+  $('luftI').textContent = fern() ? 'Für Namibia sind weder Lufträume noch Landewiesen erfasst, die Auswahl hier wirkt dort nicht.' : [Luft.da ? `Lufträume geholt am ${new Date(Luft.stand * 1000).toLocaleDateString('de-DE')}.${alt > 35 ? ` Das ist ${alt} Tage her, bitte ./start.command --luftraum ausführen.` : ''}` : 'Luftraumdaten fehlen: ./start.command --luftraum holt sie.', Luft.anzahlWiesen ? `${f0(Luft.anzahlWiesen)} Landewiesen geladen.` : 'Landewiesen fehlen: CUPX-Dateien in den Ordner landewiesen legen und ./start.command --landewiesen ausführen.'].join(' '); };
 luftReady.then(luftV); $('air').onchange = $('lw').onchange = $('xp').onchange = () => { S.set.air = +$('air').value; S.set.lw = $('lw').value; S.set.xpdr = +$('xp').checked; save(); $('spot').innerHTML = ''; renderRoutes(); };
 $('hour').oninput = e => { S.hour = +e.target.value; save(); $('hLab').textContent = $('hLab').textContent.replace(/um \d+/, 'um ' + S.hour); map(homeP(), fieldDay()); };
 $('set').innerHTML = `<label class="f"><span>Flugzeugtyp</span><select id="type">${Object.keys(GLIDERS).map(n => `<option>${esc(n)}</option>`).join('')}</select><span class="sm mut" id="typeI"></span></label>`

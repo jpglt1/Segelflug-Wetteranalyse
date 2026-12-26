@@ -2,7 +2,7 @@
 /* Entscheidungsbriefing: leitet aus den Tageswerten und Streckenideen ab, was je Zeitpunkt zu entscheiden ist. Ohne Anzeige, läuft in Browser und Node. */
 const Briefing = (() => {
   const C = typeof Core !== 'undefined' ? Core : require('./core.js');
-  const PH = [['p3', '5 bis 3 Tage vorher'], ['p2', '2 Tage vorher'], ['p1', 'Vorabend'], ['p0', 'Flugmorgen'], ['px', 'Nach dem Flug']];
+  const PH = [['p3', '5 bis 3 Tage vorher'], ['p2', '2 Tage vorher'], ['p1', 'Vorabend'], ['p0', 'Am Flugtag früh'], ['px', 'Nach dem Flug']];
   const phase = lead => lead >= 3 ? 'p3' : lead === 2 ? 'p2' : lead === 1 ? 'p1' : 'p0';
   // Spanne in 50er-Schritten; liegen beide Enden zusammen, wird keine Breite erfunden
   const r50 = x => Math.round(x / 50) * 50;
@@ -103,6 +103,22 @@ const Briefing = (() => {
     else o.push({t: `Boden: am Vortag ${vortag < .1 ? 'kein nennenswerter Regen' : vortag.toFixed(1).replace('.', ',') + ' mm Regen'} zwischen 9 und 19 Uhr. Gemessene oder gerechnete Bodenfeuchte fehlt noch.`});
     return o;
   }
-  return {PH, phase, span, fenster, rang, varianten, wind, schenkel, sicherheit, arbeitshoehe, abflug, hinweise, richtung, gebiet, umlauf, etappen, mittags};
+  /* Gespeicherter Plan gegen neue Prognose. alt und neu: {von, bis, top, ws, rain, geht, abf}. Die Schwellen sind gesetzt, nicht an Flügen geprüft. */
+  function urteil(a, b) {
+    const h = t => `${t | 0}:${String(Math.round(t % 1 * 60)).padStart(2, '0')}`, n = x => Math.round(x).toLocaleString('de-DE'), k = x => x.toFixed(1).replace('.', ','), g = [], w = [];
+    if (b.von == null) g.push('Die Mehrheit der Modelle sieht am Startplatz keine nutzbare Thermik mehr');
+    if (!b.geht) g.push('Die Strecke ist mit keiner Abflugzeit mehr in allen gerechneten Modellen zu schaffen');
+    else if (!b.abf) g.push(a.abf ? 'Keine Abflugzeit hält mehr die Stunde Reserve am Ende ein' : 'Keine Abflugzeit hält die Stunde Reserve am Ende ein, das war schon beim Speichern so');
+    else if (a.abf && (b.abf.von > a.abf.bis || b.abf.bis < a.abf.von)) g.push(`Der geplante Abflug passt nicht mehr, jetzt geht es zwischen ${h(b.abf.von)} und ${h(b.abf.bis)} Uhr`);
+    if (a.von != null && b.von != null) {
+      if (Math.abs(b.von - a.von) >= 1) w.push(`Thermikbeginn ${h(b.von)} statt ${h(a.von)} Uhr`);
+      if (Math.abs(b.bis - a.bis) >= 1) w.push(`Thermikende ${h(b.bis)} statt ${h(a.bis)} Uhr`);
+      if (Math.abs(b.top - a.top) >= 300) w.push(`Arbeitshöhe ${n(b.top)} statt ${n(a.top)} m`);
+    }
+    if (Math.abs(b.ws - a.ws) >= 10) w.push(`Wind in der Höhe ${n(b.ws)} statt ${n(a.ws)} km/h`);
+    if (Math.abs(b.rain - a.rain) >= 1) w.push(`Regen ${k(b.rain)} statt ${k(a.rain)} mm`);
+    return {haelt: !g.length, gruende: g, abweichungen: w};
+  }
+  return {urteil, uhr, PH, phase, span, fenster, rang, varianten, wind, schenkel, sicherheit, arbeitshoehe, abflug, hinweise, richtung, gebiet, umlauf, etappen, mittags};
 })();
 if (typeof module !== 'undefined') module.exports = Briefing;

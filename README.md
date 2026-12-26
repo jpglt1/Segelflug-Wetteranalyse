@@ -1,6 +1,6 @@
 # Segelflug Wetterfenster
 
-App für Segelflieger: Entscheidungsbriefing aus sechs Wettermodellen. Je Zeitpunkt gibt es eine Ansicht: Tage auswählen (5 bis 3 Tage vorher), Plan A und B (2 Tage vorher), Aufgabe und Abflugfenster (Vorabend), Abweichungen (Flugmorgen) und Auswertung nach dem Flug. Streckenideen sind grobe Spannen für die Feinplanung in anderen Diensten. Gerechnet wird für jeden Platz zwischen 39° und 57° Nord, 7° West und 22° Ost.
+App für Segelflieger: Entscheidungsbriefing aus sechs Wettermodellen. Je Zeitpunkt gibt es eine Ansicht: Tage auswählen (5 bis 3 Tage vorher), Plan A und B (2 Tage vorher), Aufgabe und Abflugfenster (Vorabend), gespeicherter Plan gegen neue Prognose, „Plan hält“ oder „Plan ändern“ (am Flugtag früh) und Auswertung nach dem Flug. Streckenideen sind grobe Spannen für die Feinplanung in anderen Diensten. Der Plan liegt nur im Browser (`localStorage`, `sfwPlan`), die Schwellen des Vergleichs stehen in `Briefing.urteil` und sind noch nicht an Flügen geprüft. Gerechnet wird für jeden Platz zwischen 39° und 57° Nord, 7° West und 22° Ost.
 
 **Keine Flugwetterberatung.** NOTAM, Hangflug, Wellen und Talwinde sind nicht berücksichtigt.
 

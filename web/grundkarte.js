@@ -23,7 +23,7 @@ const Grund = (() => {
   const kurz = n => n.replace(/ (Airfield|Airport|Glider Field|Glider Airport|Gliding Center|Air Base|Airstrip|Landing Site|Sta Airport)$/i, '').replace(/^\(\*\)/, '');
   function kandidaten(g, B, air) { // Orte und Flugplätze im Kartenfeld, wichtigste zuerst
     const K = D[g], o = []; for (const [n, la, lo, p] of K?.orte || []) if (la > B.la0 * 1000 && la < B.la1 * 1000 && lo > B.lo0 * 1000 && lo < B.lo1 * 1000) o.push({n, la: la / 1000, lo: lo / 1000, p, w: p});
-    for (const a of air || []) if (a[4] > B.la0 && a[4] < B.la1 && a[5] > B.lo0 && a[5] < B.lo1) o.push({n: kurz(a[1]), c: a[0], la: a[4], lo: a[5], f: true, w: a[0] ? 6000 : 700});
+    for (const a of air || []) if (/\p{L}{2}/u.test(a[1]) && a[4] > B.la0 && a[4] < B.la1 && a[5] > B.lo0 && a[5] < B.lo1) o.push({n: kurz(a[1]), c: a[0], la: a[4], lo: a[5], f: true, w: a[0] ? 6000 : 700});
     return o.sort((a, b) => b.w - a.w);
   }
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
