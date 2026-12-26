@@ -49,9 +49,11 @@ const Daten = (() => {
       for (const k of ['climb', 'top', 'u', 'v']) F[k] = new Uint8Array(rw.length * N * N).fill(255);
       for (const {j, i, d} of T) {
         const S = d[m], nx = Math.min(I.kachel, I.nlo - i), ny = Math.min(I.kachel, I.nla - j), sz = nx * ny, B = {}; for (const k of ['climb', 'top', 'u', 'v']) B[k] = bytes(S[k]);
+        const H = Object.entries(S.wind || {}).map(([h, uv]) => [((F.wind ||= {})[h] ||= uv.map(() => new Uint8Array(rw.length * N * N).fill(255))), uv.map(bytes)]); // Wind je Höhe, nur fürs Flugbuch
         for (let a = 0; a < ny; a++) for (let b = 0; b < nx; b++) {
           const y = j + a - j0, x = i + b - i0; if (y < 0 || x < 0 || y >= N || x >= N) continue; F.zs[y * N + x] = S.zs[a * nx + b];
           for (let t = 0; t < rw.length; t++) if (rw[t] >= 0) for (const k in B) F[k][t * N * N + y * N + x] = B[k][rw[t] * sz + a * nx + b];
+          for (const [Z, Q] of H) for (let t = 0; t < rw.length; t++) if (rw[t] >= 0) Q.forEach((q, e) => { Z[e][t * N * N + y * N + x] = q[rw[t] * sz + a * nx + b]; });
         }
       }
       return F;
@@ -71,6 +73,6 @@ const Daten = (() => {
     if (!Object.keys(a.models).length) return null; // offenes Meer
     return {point: a, fields: b, terrain: c};
   }
-  return {load, index, gebiet};
+  return {load, index, gebiet, offset};
 })();
 if (typeof module !== 'undefined') module.exports = Daten;

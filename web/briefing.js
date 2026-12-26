@@ -58,7 +58,7 @@ const Briefing = (() => {
   function gebiet(Fs, d, set, K = 40) {
     const P = C.perf(set), F0 = Fs[0], n = F0.n, la0 = F0.lats[0], la1 = F0.lats[n - 1], lo0 = F0.lons[0], lo1 = F0.lons[n - 1];
     const ort = k => [la0 + (la1 - la0) * ((k / K | 0) + .5) / K, lo0 + (lo1 - lo0) * (k % K + .5) / K];
-    const je = Fs.map(F => Array.from({length: K * K}, (_, k) => { const [la, lo] = ort(k); let s = 0, m = 0; for (let t = F.h0; t < F.h0 + F.nh; t++) { const w = C.at(F, d, t, la, lo); if (!w) continue; m++; if (C.usable(w[0], w[1], w[4], set)) s += P.v(w[0]); } return m > 5 ? s : null; }));
+    const je = Fs.map(F => Array.from({length: K * K}, (_, k) => { const [la, lo] = ort(k); let s = 0, m = 0; const vm = C.mtnV(F.terrain, la, lo, F.days[d], set); for (let t = F.h0; t < F.h0 + F.nh; t++) { const w = C.at(F, d, t, la, lo); if (!w) continue; m++; if (C.usable(w[0], w[1], w[4], set)) s += vm || P.v(w[0]); } return m > 5 ? s : null; }));
     const wert = je[0].map((_, k) => { const v = je.map(x => x[k]); return v.includes(null) ? null : Math.min(...v); }), voll = wert.map((v, k) => v == null ? -1 : k).filter(k => k >= 0); if (!voll.length) return null;
     const q = (x, p) => { const s = voll.map(k => x[k]).sort((a, b) => a - b); return s[Math.min(s.length - 1, s.length * p | 0)]; }, gr = je.map(x => q(x, .8)), klar = je.every((x, i) => gr[i] > 100 && gr[i] >= 1.1 * q(x, .5));
     const best = new Uint8Array(K * K); if (klar) for (const k of voll) if (je.every((x, i) => x[k] >= gr[i])) best[k] = 1;

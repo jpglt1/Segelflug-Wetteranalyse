@@ -24,8 +24,20 @@ const Core = (() => {
     return memo[key] = {sink, ld, vg: Math.min(110, vg * 1.1), pen, net: x => x - pen, soll: x => vs[Math.min(80, Math.max(0, Math.round(x * 10)))], v: x => { const i = Math.min(79.99, Math.max(0, x * 10)), j = i | 0; return t[j] + (t[j + 1] - t[j]) * (i - j); }};
   }
   const usable = (cl, top, z, set) => cl != null && top != null && perf(set).net(cl) >= (set.minc ?? .5) && top - z >= set.band;
-  // Tageswerte eines Modells am Platz
-  function dayStats(m, d, nh, h0, set) {
+  // Monatswert für das Tempo im Hochgebirge, km/h: Median der jeweils zehn weitesten Flüge an 261 Tagen, Region Provence, 2025 und 2026. An guten und schlechten Tagen gleich.
+  // Traf die geflogenen Schnitte dort besser als die Thermikrechnung. Abschalten: set.mtn = 0 (Schalter in der App)
+  const MTN = {3: 87, 4: 89, 5: 78, 6: 86, 7: 94, 8: 98, 9: 80}, REF = {type: STD, wl: 48, pf: 100};
+  function relief(T, la, lo) { // Hochgebirge: mindestens 1.200 m Höhenunterschied im Umkreis von rund 15 km, Mittelgebirge bleiben bei der Thermikrechnung
+    const c = cell(T, la, lo); if (c < 0) return false; T.rel ||= {}; if (c in T.rel) return T.rel[c];
+    const j = c / T.n | 0, i = c % T.n; let a = 255, b = 0;
+    for (let y = Math.max(0, j - 5); y <= Math.min(T.n - 1, j + 5); y++) for (let x = Math.max(0, i - 5); x <= Math.min(T.n - 1, i + 5); x++) { a = Math.min(a, T.lo[y * T.n + x]); b = Math.max(b, T.hi[y * T.n + x]); }
+    return T.rel[c] = (b - a) * 20 >= 1200;
+  }
+  function mtnV(T, la, lo, day, set) { // 0: kein Monatswert, dann gilt die Thermikrechnung. Andere Flugzeuge im Verhältnis ihrer Reisegeschwindigkeit bei 2 m/s
+    const e = set.mtn && T && la > 0 && MTN[+day.slice(5, 7)]; return e && relief(T, la, lo) ? e * perf(set).v(2) / perf(REF).v(2) : 0;
+  }
+  // Tageswerte eines Modells am Platz, vm: Monatswert für das Tempo oder 0
+  function dayStats(m, d, nh, h0, set, vm = 0) {
     const P = perf(set), o = {km: 0, from: null, to: null, best: 0, top: 0, peak: null, ws: 0, gust: 0, rain: 0, cape: 0, hours: 0}, i0 = d * nh; let n = 0, wn = 0;
     for (let h = 0; h < nh; h++) {
       const i = i0 + h, cl = m.climb[i], hr = h0 + h; if (cl == null) continue; n++;
@@ -33,7 +45,7 @@ const Core = (() => {
       if (day) { o.gust = Math.max(o.gust, m.gust?.[i] || 0); o.rain += m.rain?.[i] || 0; o.cape = Math.max(o.cape, m.cape?.[i] || 0); }
       if (hr >= 11 && hr <= 16) { o.ws += m.ws[i] || 0; wn++; }
       if (usable(cl, m.top[i], m.elev || 0, set)) {
-        o.km += P.v(cl); o.hours++; if (o.from == null) o.from = hr; o.to = hr + 1;
+        o.km += vm || P.v(cl); o.hours++; if (o.from == null) o.from = hr; o.to = hr + 1;
         if (cl > o.best) { o.best = cl; o.peak = hr; } o.top = Math.max(o.top, m.top[i]);
       }
     }
@@ -122,7 +134,7 @@ const Core = (() => {
     air.alt = best; air.reach = out; return out > 0;
   }
   function fly(F, d, pts, t0, set, full) {
-    const P = perf(set), T = F.terrain, A = set.air ? L.grid(T, F.days[d], set) : null, home = pts[0], ziel = pts.at(-1); let t = t0, alt = null, done = 0, minC = 9, minAt = 0, gap = 1e5, gapAt = 0, gapWhy = ''; const log = []; let cl = 0, vorher = 0, gleitet = false; // letztes Steigen und Höhenverbrauch des letzten Schritts
+    const P = perf(set), T = F.terrain, A = set.air ? L.grid(T, F.days[d], set) : null, home = pts[0], ziel = pts.at(-1); let t = t0, alt = null, done = 0, minC = 9, minAt = 0, gap = 1e5, gapAt = 0, gapWhy = ''; const log = []; let cl = 0, vorher = 0, gleitet = false, mon = 0; // Kilometer mit Monatswert, letztes Steigen und Höhenverbrauch des letzten Schritts
     const end = (why, name) => ({ok: false, km: done, t, minC, why, name, log});
     for (let l = 1; l < pts.length; l++) {
       const p = pts[l - 1], q = pts[l], D = dist(p, q), N = Math.max(1, Math.ceil(D / 8)), ds = D / N; let reach = 0b0011100;
@@ -148,7 +160,7 @@ const Core = (() => {
           if (A && dist([la, lo], home) > 10 && dist([la, lo], ziel) > 10) return {...end('Luftraum'), at: [la, lo]}; alt = good ? w[1] : alt - loss;
         }
         if (glide) ;
-        else if (good) { v = P.v(w[0]); cl = w[0]; vorher = ds / P.soll(cl) * 3600 * P.sink(P.soll(cl)); if (w[0] < minC) { minC = w[0]; minAt = done; } } else v = P.vg;
+        else if (good) { const vm = mtnV(T, la, lo, F.days[d], set); v = vm || P.v(w[0]); if (vm) mon += ds; cl = w[0]; vorher = ds / P.soll(cl) * 3600 * P.sink(P.soll(cl)); if (w[0] < minC) { minC = w[0]; minAt = done; } } else v = P.vg;
         if (g0 && !glide) { const m = alt - g0.need; if (m < 0) return end(g0.why); if (m < gap && g0.need > 800) { gap = m; gapAt = done; gapWhy = g0.why; } }
         if (set.startH != null && !done && good && !glide && (alt > set.startH || set.genau)) t += (alt - set.startH) / P.net(w[0]) / 3600; // Abflug unter der Arbeitshöhe: das Steigen dorthin kostet Zeit
         const al = w[2] * ex + w[3] * ey, cr = w[2] * ey - w[3] * ex, g = al + Math.sqrt(Math.max(0, v * v - cr * cr));
@@ -158,7 +170,7 @@ const Core = (() => {
         if (full) log.push([done, t, w[0], good && !glide ? alt : w[1], g0 ? T.hi[cell(T, la, lo)] * 20 : z, g0 ? g0.need : z + 300, la + off * 3 * -ex / 111.2, lo + off * 3 * ey / 111.2 / Math.cos(la * R), w[1], alt, g0?.wiese && landing(T, cell(T, la, lo), la, lo, {...set, lw: ''}).z > alt ? g0.wiese : null, glide]);
       }
     }
-    return {ok: true, km: done, t, dur: t - t0, v: done / (t - t0), minC, minAt, gap, gapAt, gapWhy, log};
+    return {ok: true, km: done, t, dur: t - t0, v: done / (t - t0), minC, minAt, gap, gapAt, gapWhy, mon, log};
   }
   function shape(home, s, km) {
     if (s.type === 'or') return [home, move(home, s.brg, km / 2), home];
@@ -188,6 +200,6 @@ const Core = (() => {
   function sweep(Fs, d, pts, set) {
     const o = []; for (let t0 = 9; t0 <= 16; t0 += .5) o.push({t0, r: Fs.map(F => fly(F, d, pts, t0, set, true))}); return o;
   }
-  return {unpack, unpackTerrain, cell, perf, dayStats, consensus, family, at, dist, move, shape, fly, freeFlight, sweep, median, usable};
+  return {mtnV, unpack, unpackTerrain, cell, perf, dayStats, consensus, family, at, dist, move, shape, fly, freeFlight, sweep, median, usable};
 })();
 if (typeof module !== 'undefined') module.exports = Core;

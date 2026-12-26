@@ -2,7 +2,7 @@
 Der Schlüssel liegt im Schlüsselbund von macOS und wird bei jedem Abruf dort gelesen. Er steht nie in einer Datei, in der Prozessliste oder in einer Antwort.
 Einrichten: security add-generic-password -U -a "$USER" -s segelflug-soaringspot -w
 Beschreibung: http://download.naviter.com/soaringspot/api/public-api-key.html"""
-import json, re, subprocess, threading, time, urllib.parse
+import json, re, statistics, subprocess, threading, time, urllib.parse
 
 DIENST = 'segelflug-soaringspot'; BASIS = 'https://api.soaringspot.com/v1/'
 FRISCH = 60                                   # s: SoaringSpot bittet um höchstens eine Abfrage je Minute und Klasse
@@ -44,7 +44,7 @@ def js(pfad):
     except ValueError: raise Fehler('dienst')
 
 def antwort(weg, q):
-    """weg: wettbewerbe, klasse, aufgabe, dateien (Lufträume eines Wettbewerbs) oder luftraum (Inhalt einer OpenAir-Datei). Aus dem Browser kommen nur ein Suchtext oder eine Zahl, nie eine Adresse."""
+    """weg: wettbewerbe, klasse, aufgabe, wertung (nur zusammengefasst, dazu die Zeile des eigenen Kennzeichens), dateien (Lufträume eines Wettbewerbs) oder luftraum (Inhalt einer OpenAir-Datei). Aus dem Browser kommen nur ein Suchtext oder eine Zahl, nie eine Adresse."""
     if weg == 'wettbewerbe':
         s = re.sub(r'[%_\\\x00-\x1f]', ' ', q.get('q', '')).strip()[:60]
         d, wann = js('contests?' + urllib.parse.urlencode({'name': '%' + re.sub(r'\s+', '%', s) + '%', 'limit': 30}) if s else '')
@@ -57,6 +57,13 @@ def antwort(weg, q):
     if weg == 'aufgabe':                      # Anmerkungen stehen nur in der einzelnen Aufgabe, Höhengrenzen und Änderungen nur in der XML-Datei
         d, wann = js(f'tasks/{q["id"]}'); xml, w2 = hole(f'tasks/{q["id"]}/download')
         return {'stand': min(wann, w2), 'aufgabe': d, 'xml': xml}
+    if weg == 'wertung':                      # andere Teilnehmer gehen nur in Mittelwert und Anzahl ein, ihre Einzelwerte verlassen diese Funktion nicht
+        a, _ = js(f'tasks/{q["id"]}'); d, wann = js(f'tasks/{q["id"]}/results'); L = ((d or {}).get('_embedded') or {}).get(REL + 'results') or []; kz = q.get('kz', '').strip().upper()
+        S = [x for x in L if x.get('scored_start')]; Z = [x for x in S if (x.get('scored_speed') or 0) > 0]; med = lambda k, f: round(statistics.median(x[k] for x in Z) * f, 1) if Z else None; eigen = None
+        for x in L:
+            c = (x.get('_embedded') or {}).get(REL + 'contestant') or {}
+            if kz and str(c.get('contestant_number') or '').strip().upper() == kz: eigen = {'kmh': round((x.get('scored_speed') or 0) * 3.6, 1), 'km': round((x.get('scored_distance') or 0) / 1000, 1), 'ziel': (x.get('scored_speed') or 0) > 0, 'abflug': x.get('scored_start'), 'abflughoehe': round(x['start_altitude']) if x.get('start_altitude') else None, 'rang': x.get('rank'), 'index': c.get('handicap'), 'flugzeug': c.get('aircraft_model')}
+        return {'stand': wann, 'status': (a or {}).get('result_status'), 'gestartet': len(S), 'imZiel': len(Z), 'median': med('scored_speed', 3.6), 'medianKm': med('scored_distance', .001), 'eigen': eigen}
     if weg == 'dateien':
         d, wann = js(f'contests/{q["id"]}/downloads')
         L = ((d or {}).get('_embedded') or {}).get(REL + 'downloads') or []

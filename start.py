@@ -6,21 +6,36 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 WEB = f'{HIER}/web'; DATEN = f'{WEB}/daten'
 PORT = 8765                              # fest: Der Browser merkt sich Einstellungen je Adresse
 URL = f'http://127.0.0.1:{PORT}/'
-sys.path.insert(0, f'{HIER}/daten'); import soaringspot
+sys.path.insert(0, f'{HIER}/daten'); import flugbuch, soaringspot
 
 class Seite(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store'); super().end_headers()
     def log_message(self, *a): pass
+    def eigen(self, streng=False):            # Nur die eigene Seite darf fragen, sonst könnten fremde Seiten im Browser das Kontingent verbrauchen oder Einträge schreiben
+        s = self.headers.get('Sec-Fetch-Site', '' if streng else 'same-origin'); H = (f'127.0.0.1:{PORT}', f'localhost:{PORT}')
+        return self.headers.get('Host') in H and s == 'same-origin' and self.headers.get('Origin', f'http://{H[0]}') in [f'http://{h}' for h in H]
+    def antworte(self, o):
+        b = json.dumps(o).encode(); self.send_response(200); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+    def buch(self, f):
+        try: o = f()
+        except flugbuch.Fehler as e: o = {'fehler': str(e)}
+        except (OSError, ValueError, TypeError): o = {'fehler': 'speichern'}
+        self.antworte(o)
+    def do_POST(self):
+        n = self.headers.get('Content-Length', ''); n = int(n) if n.isdigit() else 0
+        if not self.path.startswith('/api/fb/') or not self.eigen(True) or self.headers.get_content_type() != 'application/json' or not 0 < n <= 3_000_000: self.close_connection = True; return self.send_error(403)
+        d = self.rfile.read(n); self.buch(lambda: flugbuch.antwort(self.path[8:], json.loads(d)))
     def do_GET(self):
-        if not self.path.startswith('/api/ss/'): return super().do_GET()
-        # Nur die eigene Seite darf fragen, sonst könnten fremde Seiten im Browser das Kontingent verbrauchen
-        if self.headers.get('Host') not in (f'127.0.0.1:{PORT}', f'localhost:{PORT}') or self.headers.get('Sec-Fetch-Site', 'same-origin') != 'same-origin': return self.send_error(403)
+        if not self.path.startswith('/api/'): return super().do_GET()
+        if not self.eigen(): return self.send_error(403)
+        if self.path == '/api/fb/liste': return self.buch(lambda: flugbuch.antwort('liste'))
+        if not self.path.startswith('/api/ss/'): return self.send_error(404)
         u = urllib.parse.urlsplit(self.path)
         try: o = soaringspot.antwort(u.path[8:], dict(urllib.parse.parse_qsl(u.query)))
         except soaringspot.Fehler as e: o = {'fehler': str(e)}
         except Exception: o = {'fehler': 'dienst'}
-        b = json.dumps(o).encode(); self.send_response(200); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+        self.antworte(o)
 
 def stand():
     try:

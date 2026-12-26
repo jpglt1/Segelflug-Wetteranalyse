@@ -1,11 +1,12 @@
 'use strict';
 {
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const tempoB = (D, day) => WB.alt ? 0 : Core.mtnV(D.terrain, D.point.lat, D.point.lon, day, S.set); // Monatswert am Platz, nie am Wettbewerbstag
 const HOME = {id: 'edld', name: 'Dinslaken/Schwarze Heide (EDLD)', lat: 51.616, lon: 6.861};
 const NAMES = {icon_d2: 'ICON-D2', icon_eu: 'ICON-EU', icon: 'ICON', arome: 'AROME', ecmwf: 'ECMWF', gfs: 'GFS'};
 const COL = {icon_d2: 'light-dark(#0f68b8,#6db6f5)', icon_eu: 'light-dark(#5b9bd0,#4a8cc4)', icon: 'light-dark(#8a97a3,#8296a8)', arome: 'light-dark(#7a3fa0,#c79be4)', ecmwf: 'light-dark(#0b7a63,#4fcdb1)', gfs: 'light-dark(#a86a00,#e8b04c)'};
 const RC = ['light-dark(#d93a16,#ff7a55)', 'light-dark(#7a3fa0,#d3a9ee)', 'light-dark(#12202e,#fff)'];
-let S = {place: HOME, places: [HOME], day: null, ph: null, live: true, demo: 0, mode: 'free', hour: 14, task: [], own: {}, off: [], set: {type: 'Ventus 3 / 3M (18 m)', wl: 48, pf: 100, minc: .5, band: 600, gl: 30, maxh: 8.5, air: 2, xpdr: 1, lw: 'A', res: 60}, igc: []};
+let S = {place: HOME, places: [HOME], day: null, ph: null, live: true, demo: 0, mode: 'free', hour: 14, task: [], own: {}, off: [], set: {type: 'Ventus 3 / 3M (18 m)', wl: 48, pf: 100, minc: .5, band: 600, gl: 30, maxh: 8.5, air: 2, xpdr: 1, lw: 'A', res: 60, mtn: 1}, igc: []};
 const STD = S.set.type;
 const SET = [['wl', 'Flächenbelastung', 36, 55, 1, ' kg/m²'], ['pf', 'Leistungsfaktor', 70, 130, 5, ' %'], ['minc', 'Mindeststeigen', .3, 2, .1, ' m/s'], ['band', 'Mindesthöhe über Grund', 400, 1500, 50, ' m'], ['gl', 'Gleitzahl zum Flugplatz (Berge)', 10, 45, 1, ''], ['maxh', 'Längste Flugzeit im freien Flug', 4, 12, .5, ' h']];
 // Reserve vor dem Thermikende in Minuten: gilt für Strecke, Abflugfenster, Plan und alle Texte dazu
@@ -17,7 +18,7 @@ const okP = p => p && typeof p.name === 'string' && Number.isFinite(p.lat) && Nu
 function adopt(o) {
   if (!o || typeof o !== 'object') return; const nums = x => Object.fromEntries(Object.entries(x || {}).map(([k, v]) => [k, lim(k, v)]).filter(e => e[1] !== undefined));
   if (okP(o.place)) S.place = o.place; if (Array.isArray(o.places)) S.places = o.places.filter(okP).slice(0, 60); if (Array.isArray(o.task)) S.task = o.task.filter(okP).slice(0, 30);
-  if (o.mode === 'comp' || o.mode === 'free') S.mode = o.mode; if (o.set) { S.set = {...S.set, ...nums(o.set)}; if (Object.hasOwn(GLIDERS, o.set.type)) S.set.type = o.set.type; if ([0, 1, 2].includes(o.set.air)) S.set.air = o.set.air; if ([0, 1].includes(o.set.xpdr)) S.set.xpdr = o.set.xpdr; if (RES.some(r => r[0] === o.set.res)) S.set.res = o.set.res; if (['', 'A', 'AB'].includes(o.set.lw)) S.set.lw = o.set.lw; }
+  if (o.mode === 'comp' || o.mode === 'free') S.mode = o.mode; if (o.set) { S.set = {...S.set, ...nums(o.set)}; if (Object.hasOwn(GLIDERS, o.set.type)) S.set.type = o.set.type; if ([0, 1, 2].includes(o.set.air)) S.set.air = o.set.air; for (const k of ['xpdr', 'mtn']) if ([0, 1].includes(o.set[k])) S.set[k] = o.set[k]; if (RES.some(r => r[0] === o.set.res)) S.set.res = o.set.res; if (['', 'A', 'AB'].includes(o.set.lw)) S.set.lw = o.set.lw; }
   if (o.own) S.own = Object.fromEntries(Object.entries(o.own).filter(([k]) => Object.hasOwn(GLIDERS, k)).map(([k, v]) => [k, nums(v)])); if (Array.isArray(o.igc)) S.igc = o.igc.filter(f => f && typeof f.date === 'string'); if (Array.isArray(o.off)) { S.off = Object.keys(NAMES).filter(m => o.off.includes(m)); if (S.off.length === 6) S.off = []; } if (o.hour >= 8 && o.hour <= 20) S.hour = +o.hour;
   if (!S.places.some(p => pid(p) === pid(S.place))) S.places.unshift(S.place);
 }
@@ -26,7 +27,7 @@ const save = () => { try { localStorage.sfw = JSON.stringify({place: (WB.alt || 
 const DEMOS = [{f: 'demo.json', n: 'Rückblick Dinslaken'}, {f: 'demo-alpen.json', n: 'Rückblick Alpen'},
   // vergangene Wettbewerbstage aus dem Prognosestand vom Morgen (daten/rueckblick.py), nur im Tab Wettbewerbstag
   ...['2026-04-27', '2026-05-02'].map(tag => ({f: `rueckblick-klix-${tag}.json`, n: 'Klix', tag, lat: 51.274, lon: 14.506}))];
-let demos = {}, air = null, cur = null, routes = [], cupPts = [], seq = 0;
+let fbSicht = null, demos = {}, air = null, cur = null, routes = [], cupPts = [], seq = 0;
 const cache = {}, f0 = x => Math.round(x).toLocaleString('de-DE'), f1 = x => x.toFixed(1).replace('.', ',');
 const hm = t => { let m = Math.round(t * 60); return `${m / 60 | 0}:${String(m % 60).padStart(2, '0')}`; };
 const dObj = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -56,8 +57,8 @@ async function load() {
   const today = new Date().toLocaleDateString('sv-SE'); const P = D.point;
   // Strecken gibt es nur für ICON und ECMWF; sind beide abgewählt, werden trotzdem beide gerechnet
   D.all ||= D.fields; D.fields = D.all.filter(F => on(F.model, P.models)); D.forced = !D.fields.length; if (D.forced) D.fields = D.all; stand();
-  D.list = P.days.map((day, d) => { const st = {}; for (const m in P.models) { if (S.off.includes(m)) continue; const x = Core.dayStats(P.models[m], d, P.nh, P.h0, S.set); if (x.valid) st[m] = x; } return {day, d, st, c: Object.keys(st).length ? Core.consensus(st, S.live ? Math.max(0, Math.round((dObj(day) - dObj(today)) / 864e5)) : 0) : null}; }).filter(x => x.c && (!S.live || x.day >= today));
-  for (const x of D.list) if (x.c.n < 2 || fern()) x.c.err = null; // die geprüften Abweichungen gelten nur für Deutschland und nicht für ein einzelnes Modell
+  D.list = P.days.map((day, d) => { const st = {}; for (const m in P.models) { if (S.off.includes(m)) continue; const x = Core.dayStats(P.models[m], d, P.nh, P.h0, S.set, tempoB(D, day)); if (x.valid) st[m] = x; } return {day, d, st, c: Object.keys(st).length ? Core.consensus(st, S.live ? Math.max(0, Math.round((dObj(day) - dObj(today)) / 864e5)) : 0) : null}; }).filter(x => x.c && (!S.live || x.day >= today));
+  for (const x of D.list) if (x.c.n < 2 || fern() || tempoB(D, x.day)) x.c.err = null; // die geprüften Abweichungen gelten nur für Deutschland, nicht für ein einzelnes Modell und nicht für den Monatswert
   // Fern gibt es nur drei weltweite Modelle, ECMWF hängt beim Steigen an ICON: höchstens mittlere Einigkeit
   if (fern()) for (const x of D.list) if (x.c.conf === 'hoch') x.c.conf = 'mittel';
   if (!D.list.length && S.off.length && Object.keys(P.models).some(m => S.off.includes(m))) { $('days').innerHTML = ''; $('secDay').hidden = $('mehr').hidden = true; cur = null; $('band').setAttribute('hidden', ''); $('verdict').textContent = 'Die gewählten Modelle liefern hier keine Daten'; $('lead').textContent = 'ICON-D2 und AROME decken nur einen Teil Europas ab. Wähle oben weitere Modelle dazu.'; return renderRoutes(); }
@@ -71,14 +72,15 @@ let frei = {}; try { frei = JSON.parse(localStorage.sfwFrei || '{}') || {}; } ca
 let plaene = {}; try { plaene = JSON.parse(localStorage.sfwPlan || '{}') || {}; } catch {}
 const planKey = () => `${S.live ? pid(S.place) : 'rueckblick' + S.demo}|${S.day}`, plan_ = () => { const q = plaene[planKey()]; return q && Array.isArray(q.pts) && q.pts.length > 1 && q.pts.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1])) && q.v ? q : null; };
 const planSave = () => { const K = Object.keys(plaene); if (K.length > 60) for (const k of K.sort((a, b) => plaene[a].am - plaene[b].am).slice(0, K.length - 60)) delete plaene[k]; try { localStorage.sfwPlan = JSON.stringify(plaene); return true; } catch { return false; } };
-const planSig = () => JSON.stringify([{...S.set, res: S.set.res === 60 ? undefined : S.set.res}, S.off]); // 60 Minuten galten schon, bevor die Reserve einstellbar war
-function planWerte(pts) { // Kennwerte des Tages und der Strecke nach der geladenen Prognose
-  const c = dayX().c, f = fen(c), d = fieldDay(), sw = d < 0 ? [] : Core.sweep(cur.fields, d, pts, S.set);
+const planSig = () => JSON.stringify([{...S.set, res: S.set.res === 60 ? undefined : S.set.res, mtn: S.set.mtn ? undefined : 0}, S.off]); // Vorgaben, die an alten Plänen nichts ändern, bleiben draußen
+const ohneM = () => ({...S.set, mtn: 0}); // eigene Aufgaben und Wettbewerbe rechnen immer mit der Thermik
+function planWerte(pts, eigen) { // Kennwerte des Tages und der Strecke nach der geladenen Prognose
+  const c = dayX().c, f = fen(c), d = fieldDay(), sw = d < 0 ? [] : Core.sweep(cur.fields, d, pts, eigen ? ohneM() : S.set);
   const b = schnell(sw, f); return {v: {km: c.km, kmh: b ? Math.min(...b.r.map(r => r.v)) : null, von: c.ok ? c.from : null, bis: c.ok ? c.to : null, top: c.top || 0, ws: c.ws || 0, rain: c.rain || 0, geht: sw.some(x => x.r.every(r => r.ok)), abf: f ? Briefing.abflug(sw, f.bis) : null}, sw, f};
 }
 function planStand() { // Zustand der Ansicht am Flugtag
   const q = plan_(); if (!q || fieldDay() < 0) return null; const key = planKey() + planSig() + q.am; if (cur.plan?.key === key) return cur.plan;
-  const n = planWerte(q.pts); return cur.plan = {key, q, ...n, b: schnell(n.sw, n.f), art: !S.live ? 'rueck' : cur.point.generated <= q.gen ? 'gleich' : 'neu', u: Briefing.urteil(q.v, n.v), anders: q.sig !== planSig()};
+  const n = planWerte(q.pts, q.eigen); return cur.plan = {key, q, ...n, b: schnell(n.sw, n.f), art: !S.live ? 'rueck' : cur.point.generated <= q.gen ? 'gleich' : 'neu', u: Briefing.urteil(q.v, n.v), anders: q.sig !== planSig()};
 }
 const schnell = (sw, f) => { const sc = x => Math.min(...x.r.map(r => r.v)), ok = sw.filter(x => x.r.every(r => r.ok && (!f || r.t <= f.bis))); return ok.sort((a, b) => sc(b) - sc(a))[0]; }; // schnellster Abflug mit Reserve
 const planB = (i, t, pri) => `<span><button data-plan="${i}"${pri ? ' class="pri"' : ''}>${t}</button> <span class="sm" data-planmsg role="status"></span></span>`;
@@ -122,7 +124,7 @@ function render() {
   show();
 }
 // Erst sichtbar machen, dann zeichnen: Diagramm und Profil messen ihre Breite
-function show() { phases(); if (!cur || ph() === 'wb') return renderRoutes(); briefing(); renderDay(); gebiet(); renderRoutes(); }
+function show() { phases(); if (ph() === 'px') { if (fbSicht !== 'px') fbLade(); } fbSicht = ph(); if (!cur || ph() === 'wb') return renderRoutes(); briefing(); renderDay(); gebiet(); renderRoutes(); }
 const sp = (lo, hi) => { const s = Briefing.span(Math.min(lo, hi), Math.max(lo, hi)); return s.eins ? `um ${f0(s.a)}` : `${f0(s.a)}–${f0(s.b)}`; };
 const tag = x => `${dayN(x.day, 'long')}, ${dayD(x.day)}`, zeit = f => `${hm(f.von)} bis ${hm(f.bis)} Uhr`;
 /* Der rote Faden: Jede Ansicht beantwortet dieselben Fragen in derselben Reihenfolge.
@@ -243,7 +245,7 @@ function tage() { // alle Tage im Vergleich, eingeklappt
 }
 const ab_ = a => a.von === a.bis ? `Abflug nur um ${hm(a.von)} Uhr` : `Abflug zwischen ${hm(a.von)} und ${hm(a.bis)} Uhr${a.luecke ? ', mit Lücken dazwischen' : ''}`;
 function vortag(x) { // Regen am Tag davor, Median der Modellfamilien
-  if (!x.d) return null; const P = cur.point, st = {}; for (const m in P.models) { if (S.off.includes(m)) continue; const y = Core.dayStats(P.models[m], x.d - 1, P.nh, P.h0, S.set); if (y.valid) st[m] = y; }
+  if (!x.d) return null; const P = cur.point, st = {}; for (const m in P.models) { if (S.off.includes(m)) continue; const y = Core.dayStats(P.models[m], x.d - 1, P.nh, P.h0, S.set, tempoB(cur, P.days[x.d - 1])); if (y.valid) st[m] = y; }
   return Object.keys(st).length ? Core.median(Core.family(st).map(m => st[m].rain)) : null;
 }
 function tipps(x) {
@@ -290,7 +292,7 @@ function rumText(u, Fs, d) { // Empfehlung zur Umlaufrichtung mit Begründung je
 }
 let fokusZu = '';
 const fokusB = () => { for (const b of $('routes').querySelectorAll('[data-fokus]')) { const an = +b.dataset.fokus === fokus; b.setAttribute('aria-pressed', an); b.textContent = an ? 'Alle Strecken zeigen' : 'Nur diese Strecke zeigen'; } };
-function lauf(pts, Fr, d, f) { const sw = Core.sweep(Fr, d, pts, S.set); return {sw, ab: f && Briefing.abflug(sw, f.bis), b: f && schnell(sw, f)}; }
+function lauf(pts, Fr, d, f, set = S.set) { const sw = Core.sweep(Fr, d, pts, set); return {sw, ab: f && Briefing.abflug(sw, f.bis), b: f && schnell(sw, f)}; }
 function ziel(o, d) { // aus der rechnerischen Obergrenze eine Strecke mit der eingestellten Reserve machen, in der besseren Umlaufrichtung
   const c = dayX().c, f = fen(c), Fr = o.alt ? cur.fields : [cur.fields[0]], lo = o.alt ? Math.min(o.km, o.alt) : o.km; o.z = null; o.pfeil = null;
   // In Schritten von 10 km kürzen: höchstens 85 % der Obergrenze, bis eine halbe Stunde Spielraum beim Abflug bleibt. Sonst gilt die längste Strecke mit nur einer Abflugzeit
@@ -308,7 +310,7 @@ function ideen() { // Streckenideen des Tages, die mit Reserve und der höchsten
 }
 function wahl() { // die Strecke, über die das Urteil spricht: eigene Aufgabe oder beste Idee
   const d = fieldDay(); if (d < 0) return null; if (ph() === 'p1' && S.mode === 'comp') {
-    if (S.task.length < 2) return null; const f = fen(dayX().c), pts = S.task.map(p => [p.lat, p.lon]), a = lauf(pts, cur.fields, d, f); let km = 0; for (let i = 1; i < pts.length; i++) km += Core.dist(pts[i - 1], pts[i]);
+    if (S.task.length < 2) return null; const f = fen(dayX().c), pts = S.task.map(p => [p.lat, p.lon]), a = lauf(pts, cur.fields, d, f, ohneM()); let km = 0; for (let i = 1; i < pts.length; i++) km += Core.dist(pts[i - 1], pts[i]);
     return {eigen: true, pfeil: null, z: a.ab && a.b ? {km, pts, ...a} : null, s: a.b ? Briefing.sicherheit({km, alt: cur.fields.length > 1 ? km : null, r: {...a.b.r[0], t: Math.max(...a.b.r.map(e => e.t))}}, dayX().c, cur.terrain) : {stufe: 'gering', gruende: []}};
   }
   const o = ideen()[0]; return o ? {z: o.z, pfeil: o.pfeil, s: o.sich} : null;
@@ -376,12 +378,12 @@ function renderRoutes() {
     if (none) h = `<p>${none}</p>`;
     else if (S.task.length > 1) {
       const pts = S.task.map(p => [p.lat, p.lon]); let km = 0; for (let i = 1; i < pts.length; i++) km += Core.dist(pts[i - 1], pts[i]);
-      const sw = Core.sweep(cur.fields, d, pts, S.set), ok = sw.filter(x => x.r.every(r => r.ok)), sc = x => Math.min(...x.r.map(r => r.v)), b = ok.sort((p, q) => sc(q) - sc(p))[0], vm = Math.max(1, ...sw.map(x => x.r[0].ok ? sc(x) : 0));
+      const sw = Core.sweep(cur.fields, d, pts, ohneM()), ok = sw.filter(x => x.r.every(r => r.ok)), sc = x => Math.min(...x.r.map(r => r.v)), b = ok.sort((p, q) => sc(q) - sc(p))[0], vm = Math.max(1, ...sw.map(x => x.r[0].ok ? sc(x) : 0));
       const far = sw.some(x => x.r[0].why === 'außerhalb der Daten');
       h = `<p><b>${f0(km)} km.</b> ${b ? `Bester Abflug ${hm(b.t0)} Uhr: ${f0(sc(b))} km/h, Ankunft gegen ${hm(Math.max(...b.r.map(r => r.t)))} Uhr. Schwächste Stelle ${f1(b.r[0].minC)} m/s bei Kilometer ${f0(b.r[0].minAt)}.${tight(b.r[0])}${rahmen(sw, fe)}${winde(pts, b.r[0]).replace(/<\/?p>/g, ' ')}${lage(b.r[0])}` : sw.some(x => x.r[0].why === 'Luftraum') ? 'Die Aufgabe scheitert am Luftraum: ' + sperre(sw.map(x => x.r[0]).filter(x => x.why === 'Luftraum').sort((p, q) => q.km - p.km)[0]) : far ? 'Die Aufgabe reicht über das 300-km-Feld um den Platz hinaus. Wähle einen Platz näher an der Aufgabe.' : sw.some(x => /Gelände|Landeplatz/.test(x.r[0].why || '')) ? 'Die Aufgabe scheitert am Gelände: ' + whyAt(sw.map(x => x.r[0]).filter(x => /Gelände|Landeplatz/.test(x.why || '')).sort((p, q) => q.km - p.km)[0]) : `In keinem Zeitfenster ist die Aufgabe nach ${srcs()} zu schaffen.`}</p>`
         + sw.map(x => { const o = x.r.every(r => r.ok), p = Math.min(...x.r.map(r => r.km)) / km; return `<div class="sw"><span>${hm(x.t0)}</span><span class="t"><i style="width:${o ? 100 * sc(x) / vm : 100 * p}%;background:${o ? 'var(--red)' : 'var(--mut)'}"></i></span><span class="sm">${o ? f0(sc(x)) + ' km/h' : p < .01 ? 'kein Start' : 'Ende bei ' + f0(p * km) + ' km'}</span></div>`; }).join('');
       h += planB(-1, 'Diese Aufgabe als Plan speichern');
-      const u = fe && Briefing.umlauf(cur.fields, d, pts, S.set, fe.bis, fe.ende); if (u) h = h.replace(/(<div class="sw">)/, () => rumText(u, cur.fields, d) + '<div class="sw">');
+      const u = fe && Briefing.umlauf(cur.fields, d, pts, ohneM(), fe.bis, fe.ende); if (u) h = h.replace(/(<div class="sw">)/, () => rumText(u, cur.fields, d) + '<div class="sw">');
       routes = [{pts, pfeil: u && (u.art === 'klar' || u.art === 'nur') ? u.gut.uhr : null, t0: b?.t0, r: b ? b.r[0] : [...sw].sort((p, q) => q.r[0].km - p.r[0].km)[0].r[0]}];
     }
   } else {
@@ -393,6 +395,7 @@ function renderRoutes() {
     }
   }
   const fk = JSON.stringify(routes.map(o => o.pts)); if (fk !== fokusZu) { fokus = null; fokusZu = fk; }
+  const mv = Math.max(0, ...routes.map(o => o.r?.mon || 0)), mt = cur && S.day ? new Date(S.day).toLocaleDateString('de-DE', {month: 'long'}) : ''; if (h && mv > 0) h = `<p class="hin"><b>In den Bergen rechnet die App mit einem festen Monatswert, nicht mit dem Tageswetter.</b> Er gilt auf bis zu ${f0(mv)} km der gezeigten Strecken und ist an guten und schlechten Tagen im ${mt} gleich. Er stammt von den weitesten Flügen des Tages in der Provence, für andere Gebirge ist er nicht geprüft. <button data-mtn>Mit der Thermik rechnen</button></p>` + h;
   $('routes').innerHTML = h; fokusB(); map(home, d); profile();
 }
 const rahmen = (sw, f) => { if (!f) return ''; const a = Briefing.abflug(sw, f.bis); return a ? ` Mit Ankunft bis ${hm(f.bis)} Uhr: ${ab_(a)}.` : ` Mit keiner Abflugzeit klappt die Ankunft bis ${hm(f.bis)} Uhr.`; };
@@ -471,10 +474,11 @@ function map(home, d) {
 function planNimm(i, b) {
   const q = i < 0 ? S.task.map(p => [p.lat, p.lon]) : routes[i].pts; let km = 0; for (let j = 1; j < q.length; j++) km += Core.dist(q[j - 1], q[j]);
   const heim = S.live ? S.place.name : cur.point.name, namen = i < 0 ? S.task.map(p => p.name) : q.map((p, j) => j === 0 || j === q.length - 1 ? heim : near(p));
-  plaene[planKey()] = {pts: q, namen, km, am: Date.now() / 1000, gen: cur.point.generated || 0, sig: planSig(), v: planWerte(q).v}; const ok = planSave();
+  plaene[planKey()] = {pts: q, ...(i < 0 ? {eigen: 1} : {}), namen, km, am: Date.now() / 1000, gen: cur.point.generated || 0, sig: planSig(), v: planWerte(q, i < 0).v}; const ok = planSave();
   for (const m of $('routes').querySelectorAll('[data-planmsg]')) m.textContent = ''; b.parentNode.querySelector('[data-planmsg]').textContent = ok ? `Gespeichert für ${tag(dayX())} Du findest den Plan unter „Am Flugtag früh“.` : 'Der Browser konnte den Plan nicht dauerhaft speichern.';
+  const msg = b.parentNode.querySelector('[data-planmsg]'); fbPlan(plaene[planKey()]).then(g => { if (g != null) msg.textContent += g ? ' Die Prognose steht im Flugbuch.' : ` Ins Flugbuch kam sie nicht: ${fbF}`; });
 }
-$('routes').onclick = e => { const pb = e.target.closest('[data-plan]'); if (pb) return planNimm(+pb.dataset.plan, pb); if (e.target.closest('[data-planweg]')) { delete plaene[planKey()]; planSave(); cur.plan = null; return show(); } if (e.target.closest('[data-vor]')) { S.ph = 'p1'; show(); return $('phases').scrollIntoView({block: 'start'}); }
+$('routes').onclick = e => { if (e.target.closest('[data-mtn]')) { S.set.mtn = 0; vals(); return load(); } const pb = e.target.closest('[data-plan]'); if (pb) return planNimm(+pb.dataset.plan, pb); if (e.target.closest('[data-planweg]')) { delete plaene[planKey()]; planSave(); cur.plan = null; return show(); } if (e.target.closest('[data-vor]')) { S.ph = 'p1'; show(); return $('phases').scrollIntoView({block: 'start'}); }
   const b = e.target.closest('[data-fokus]'); if (!b) return; const i = +b.dataset.fokus; fokus = fokus === i ? null : i; fokusB(); map(homeP(), fieldDay()); profile(); if (innerWidth <= 900) $('map').parentNode.scrollIntoView({block: 'start'}); };
 let punktL = [];
 function punkte(p) { punktL = naechste(p, 5); return punktL.length ? `<h3>Als Wendepunkt nehmen</h3><div class="list">${punktL.map((q, i) => `<button data-tp="${i}">${esc(q.name)} <small class="mut">${q.art}, ${f0(q.km)} km neben der Stelle</small></button>`).join('')}</div><p class="sm mut" id="tpI"></p>` : ''; }
@@ -534,14 +538,15 @@ const luftV = () => { $('air').value = S.set.air; $('lw').value = S.set.lw; $('x
   $('luftI').textContent = Luft.eigen ? `Lufträume aus der Datei des Wettbewerbs (${WB.luft?.name || ''}).` : fern() ? 'Für Namibia sind weder Lufträume noch Landewiesen erfasst, die Auswahl hier wirkt dort nicht.' : [Luft.da ? `Lufträume geholt am ${new Date(Luft.stand * 1000).toLocaleDateString('de-DE')}.${alt > 35 ? ` Das ist ${alt} Tage her, bitte ./start.command --luftraum ausführen.` : ''}` : 'Luftraumdaten fehlen: ./start.command --luftraum holt sie.', Luft.anzahlWiesen ? `${f0(Luft.anzahlWiesen)} Landewiesen geladen.` : 'Landewiesen fehlen: CUPX-Dateien in den Ordner landewiesen legen und ./start.command --landewiesen ausführen.'].join(' '); };
 luftReady.then(luftV); $('air').onchange = $('lw').onchange = $('xp').onchange = () => { S.set.air = +$('air').value; S.set.lw = $('lw').value; S.set.xpdr = +$('xp').checked; save(); $('spot').innerHTML = ''; show(); };
 $('hour').oninput = e => { S.hour = +e.target.value; save(); $('hLab').textContent = $('hLab').textContent.replace(/um \d+/, 'um ' + S.hour); map(homeP(), fieldDay()); };
-$('set').innerHTML = `<label class="f"><span>Flugzeugtyp</span><select id="type">${Object.keys(GLIDERS).map(n => `<option>${esc(n)}</option>`).join('')}</select><span class="sm mut" id="typeI"></span></label>`
+$('set').innerHTML = `<label class="f"><span>Flugzeugtyp</span><select id="type">${Object.keys(GLIDERS).map(n => `<option>${esc(n)}</option>`).join('')}</select><span class="sm mut" id="typeI"></span></label><label class="f"><span>Tempo im Hochgebirge</span><select id="mtn"><option value="1">Monatswert</option><option value="0">Thermikrechnung</option></select><span class="sm mut">Gilt von März bis September ab 1.200 m Höhenunterschied im Umkreis. Eigene Aufgaben und Wettbewerbstage rechnen immer mit der Thermik.</span></label>`
   + SET.map(([k, n, a, b, s, u]) => `<label class="f"><span>${n}: <b id="v_${k}"></b></span><input type="range" id="s_${k}" min="${a}" max="${b}" step="${s}"></label>`).join('');
 const vals = () => {
-  const g = GLIDERS[S.set.type], ld = Core.perf(S.set).ld; $('s_wl').min = g[4]; $('s_wl').max = g[5]; $('type').value = S.set.type;
+  const g = GLIDERS[S.set.type], ld = Core.perf(S.set).ld; $('s_wl').min = g[4]; $('s_wl').max = g[5]; $('type').value = S.set.type; $('mtn').value = S.set.mtn;
   $('typeI').textContent = `Beste Gleitzahl laut Polare ${f0(ld)}. ${g[0] === 2 ? 'Vorgabe mit zwei Personen, ohne Wasser.' : S.set.type === STD ? '' : 'Vorgabe ohne Wasser.'} Höchstmasse laut Handbuch beachten.`;
   $('plane').textContent = S.set.type; SET.forEach(([k, , , , , u]) => { $('s_' + k).value = S.set[k]; $('v_' + k).textContent = String(S.set[k]).replace('.', ',') + u; });
 }; vals(); let tm;
 SET.forEach(([k]) => { $('s_' + k).oninput = e => { S.set[k] = +e.target.value; vals(); igcShow(); clearTimeout(tm); tm = setTimeout(load, 200); }; });
+$('mtn').onchange = e => { S.set.mtn = +e.target.value; load(); };
 $('type').onchange = e => {
   const pick = () => Object.fromEntries(OWN.map(k => [k, S.set[k]])); S.own[S.set.type] = pick(); S.set.type = e.target.value;
   const g = GLIDERS[S.set.type]; S.set.wl = g[6]; S.set.pf = 100; S.set.gl = Math.max(10, Math.min(30, Math.round(Core.perf(S.set).ld * .55))); Object.assign(S.set, S.own[S.set.type]); vals(); igcShow(); load();
@@ -583,7 +588,7 @@ async function wbLuft(my) {
 function wbLuftNimm(text, name, hand, k = '', viele = 1) { const o = Luft.openair(text); WB.luft = o.a.length ? {cid: wbM.c, a: o.a, name, hand, k: k || String(Date.now()), fehler: o.fehler, viele} : {cid: wbM.c, warn: 'leer', name}; return o.a.length; }
 let wbLk = ''; const luftN = s => s.toLowerCase().replace(/[^a-z0-9äöüß]+/g, ' ').trim();
 function wbLuftAn(T) { // Datei einsetzen und die für die Aufgabe ausgenommenen Lufträume entfernen
-  const L = WB.alt && WB.luft?.cid === wbM.c && WB.luft.a ? WB.luft : null, aus = new Set((T?.aus || []).map(luftN)), k = L ? [L.cid, L.k, ...aus].join('|') : ''; if (k === wbLk) return; wbLk = k;
+  const L = WB.alt && WB.luft?.a && WB.luft.cid === wbM.c ? WB.luft : null, aus = new Set((T?.aus || []).map(luftN)), k = L ? [L.cid, L.k, ...aus].join('|') : ''; if (k === wbLk) return; wbLk = k;
   if (!L) { Luft.wechsel(null); return; } L.ohne = L.a.filter(a => aus.has(luftN(a.n))).map(a => a.n); L.offen = (T?.aus || []).filter(n => !L.a.some(a => luftN(a.n) === luftN(n))); Luft.wechsel(L.a.filter(a => !aus.has(luftN(a.n))));
 }
 const LFW = {laden: 'Die Luftraumdatei des Wettbewerbs wird noch geladen, das kann bis zu einer halben Minute dauern.', keine: 'Für diesen Wettbewerb ist auf SoaringSpot keine Luftraumdatei veröffentlicht.', form: 'Der Wettbewerb bietet seine Luftraumdatei nur in einem Format an, das die App nicht liest (zum Beispiel CUB).', fehler: 'Die Luftraumdatei des Wettbewerbs ließ sich nicht laden.', leer: 'In der Luftraumdatei hat die App keinen lesbaren Luftraum gefunden.'};
@@ -625,7 +630,7 @@ function wbRechne(T, fe, set) { // alles Teure einmal je Aufgabe, Wetter und Ein
   if (T.aat) { let A = null, st = 0; for (const [b, s] of grenzen) { A = W_.aat(Fs, d, T.route, set, wbOff(T), b, T.dauer); st = s; if (A.geht) break; } o = A.geht ? {A, st, pts: A.pts, km: A.km, x: A.x, von: A.von, bis: A.bis} : {A, pts: T.route.map(W_.LL), km: W_.laenge(pts), sw: A.sw}; }
   else { const sw = W_.sweep(Fs, d, pts, set, wbOff(T)); let a = null, st = 0; for (const [b, s] of grenzen) { a = W_.abflug(sw, b); st = s; if (a) break; } o = {sw, st, pts, km: W_.laenge(pts), ...(a ? {x: a.x, von: a.von, bis: a.bis, letzter: a.letzter, danach: a.danach} : {})}; }
   if (o.x) { if (REIHUNG) o.reih = W_.reihungen(Fs, d, o.x.r, o.pts); o.schwer = W_.schwer(o.x.r, o.pts, set); if (!T.aat) o.um = W_.umwege(Fs, d, o.pts, o.x.t0, set); }
-  cur.wb = {key, o}; return o;
+  cur.wb = {key, o}; if (o.x || o.sw?.length) fbWett(T, o); return o;
 }
 function wettb() {
   if (!WB.alt) return; wbLuftAn(WB.T); wbZeig(); const T = WB.T, lu = WB.luft?.cid === wbM.c ? WB.luft : null, c = wbC(), kl = wbKl(), I = $('wbInhalt'), E = $('wbAus'), v = (a, b) => { $('verdict').innerHTML = b ? `${esc(a)}<span class="vh">, </span><span class="zus">${esc(b)}</span>` : esc(a); };
@@ -642,7 +647,7 @@ function wettb() {
   const x = cur && S.day === T.datum ? dayX() : null, d = x ? fieldDay() : -1; $('mehr').hidden = !x; if (x) renderDay();
   const fehlt = N.length < 2 ? 'Die Aufgabe hat noch keine Wendepunkte.' : !cur ? `${$('verdict').textContent}. ${S.live && !MD ? 'Gerechnet wird nur für Mitteleuropa und Namibia.' : ''}` : d < 0 ? `Für ${datum(T.datum)} liegen keine Wetterdaten für Strecken vor. ${T.datum >= wbHeute() ? 'Neue Daten rechnet ./start.command --neu, die Strecken reichen fünf Tage voraus.' : 'Vergangene Tage rechnet die App nicht nach.'}` : S.live && Date.now() / 1000 - cur.point.generated >= 129600 ? 'Die letzte Rechnung ist älter als 36 Stunden. Eine Abflugzeit daraus wäre nicht verlässlich. Neue Daten rechnet ./start.command --neu.' : '', alt = /älter als 36/.test(fehlt);
   if (fehlt) { T.status === 'cancelled' ? v('Aufgabe abgesagt', art) : v(art, alt ? 'Die Prognose ist zu alt für eine Abflugzeit' : 'Aufgabe geladen, die Wetterrechnung fehlt'); $('lead').insertAdjacentText('beforeend', ' ' + fehlt); return ende(); }
-  const fe = fen(x.c), Z = N.at(-1), sh = W_.starthoehe(T, Z.elev ?? boden(Z.lat, Z.lon)), o = wbRechne(T, fe, sh ? {...S.set, startH: sh.v} : S.set), A = o.A, sp_ = (a, b) => a === b ? `${hm(a)} Uhr` : `${hm(a)} bis ${hm(b)} Uhr`, mod = cur.fields.map(F => NAMES[F.model]), sl = o.x ? o.x.r.reduce((k, r, i, L) => r.t > L[k].t ? i : k, 0) : 0;
+  const fe = fen(x.c), Z = N.at(-1), sh = W_.starthoehe(T, Z.elev ?? boden(Z.lat, Z.lon)), ohne = {...S.set, mtn: 0}, o = wbRechne(T, fe, sh ? {...ohne, startH: sh.v} : ohne), A = o.A, sp_ = (a, b) => a === b ? `${hm(a)} Uhr` : `${hm(a)} bis ${hm(b)} Uhr`, mod = cur.fields.map(F => NAMES[F.model]), sl = o.x ? o.x.r.reduce((k, r, i, L) => r.t > L[k].t ? i : k, 0) : 0;
   $('secKarte').hidden = false; $('comp').hidden = true; $('hour').value = S.hour; $('hLab').textContent = `Steigen um ${S.hour} Uhr (nach ${mod[0]})`; $('rTitle').textContent = 'Aufgabe auf der Karte'; $('rSub').textContent = `Abflug alle 15 Minuten durchgerechnet, mit ${srcs()} und ${S.set.type}.${wbOff(T) == null ? ' Eine Abflugöffnung ist nicht eingetragen, deshalb beginnt die Rechnung um 9 Uhr.' : ''}${forced()}`;
   const zonen = N.flatMap((_, i) => W_.umriss(N, i)), namen = N.map(p => p.name); let h = '';
   if (T.status === 'cancelled') v('Aufgabe abgesagt', art);
@@ -724,6 +729,54 @@ $('share').onclick = async () => {
   catch (e) { if (e.name !== 'AbortError') { $('syncI').textContent = 'Kopieren nicht möglich. Link: ' + u; } }
 };
 if (linked) $('syncI').textContent = 'Einstellungen aus dem Link übernommen.';
+/* ---------- Flugbuch: Prognose vor dem Flug festhalten, Ergebnis danach dazulegen. Liegt nur auf diesem Mac, siehe daten/flugbuch.py ---------- */
+let fbL = null, fbF = '', fbKz = ''; try { fbKz = localStorage.sfwKz || ''; } catch {} const fbDa = new Set(), fbFrag = new Set();
+const FBF = {vorbei: 'Der Tag ist vorbei, eine Prognose lässt sich nicht nachträglich eintragen.', speichern: 'Der Eintrag ließ sich nicht speichern.', server: 'Das Flugbuch läuft nur in der App auf dem Mac. Starte sie mit ./start.command neu.'};
+async function fbApi(weg, o) { let a; try { const r = await fetch(`api/fb/${weg}`, o ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(o)} : undefined); if (!r.ok) throw 0; a = await r.json(); } catch { throw Error('server'); } if (a.fehler) throw Error(a.fehler); return a; }
+const fbHeute = () => new Date().toLocaleDateString('sv-SE'), fbZeit = (tag, h, tz) => Date.parse(tag + 'T00:00:00Z') / 1000 + (h - Daten.offset(tag, tz || 'Europe/Berlin')) * 3600, slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40);
+function fbEintrag(art, gruppe, pts, namen, km, sw, best, grenze, mehr = {}) { // sw: alle durchgerechneten Abflugzeiten, damit sich später die tatsächliche vergleichen lässt
+  const P = cur.point, d = fieldDay(), Fs = cur.all || cur.fields, init = Object.fromEntries(Object.entries(P.models).map(([m, q]) => [m, q.init])), set = art === 'wettbewerb' || mehr.eigen ? ohneM() : S.set, w = r => ({ok: r.ok, km: +r.km.toFixed(1), kmh: r.ok ? +r.v.toFixed(1) : null, an: r.ok ? +r.t.toFixed(2) : null, minC: +r.minC.toFixed(2), mon: Math.round(r.mon || 0)});
+  return {art, gruppe, tag: S.day, grenze, platz: {name: P.name || S.place.name, lat: P.lat, lon: P.lon, tz: P.tz || null}, modellstand: {gerechnet: P.generated, init}, einstellung: {...set, ab: S.off}, strecke: {namen, pts: pts.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]), km: +km.toFixed(1)}, modelle: cur.fields.map(F => F.model), rechnung: best ? {ab: best.t0, je: best.r.map(w)} : null, sweep: (sw || []).map(x => [x.t0, ...x.r.map(w)]), tageswerte: tagWerte(), kennwerte: Flugbuch.kennwerte(Fs, d, pts, P, S.day), ...mehr, schluessel: JSON.stringify([P.generated, init, set, S.off, pts, mehr]), felder: Flugbuch.felder(Fs, d)};
+}
+async function fbSchreib(o) { if (fbDa.has(o.gruppe + o.schluessel)) return true; fbDa.add(o.gruppe + o.schluessel); try { await fbApi('prognose', o); fbF = ''; return true; } catch (e) { fbDa.delete(o.gruppe + o.schluessel); fbF = FBF[e.message] || FBF.speichern; return false; } }
+function fbWett(T, o) { // am Wettbewerbstag von selbst, sobald die Aufgabe mit aktuellem Wetter gerechnet ist
+  if (!S.live || wbM.c === BSP || T.status === 'cancelled' || T.datum < fbHeute() || fieldDay() < 0) return; const c = wbC(), kl = wbKl();
+  fbSchreib(fbEintrag('wettbewerb', `ss-${slug(T.id)}`, o.pts, T.route.map(p => p.name), o.km, o.sw, o.x, fbZeit(T.datum, wbOff(T) ?? 12, cur.point.tz), {aufgabe: {id: String(T.id), version: T.version ?? null, wettbewerb: c.name, klasse: kl?.type || null, aat: !!T.aat, offen: wbOff(T) ?? null, km: T.dist ? T.dist / 1000 : null}}));
+}
+function fbPlan(q) { // im freien Flug mit jedem gespeicherten Plan
+  if (!S.live || S.day < fbHeute()) return Promise.resolve(null); const n = planWerte(q.pts, q.eigen);
+  return fbSchreib(fbEintrag('frei', `frei-${S.day}-${slug(pid(S.place))}`, q.pts, q.namen, q.km, n.sw, schnell(n.sw, n.f), fbZeit(S.day, n.v.abf?.von ?? 11, cur.point.tz), q.eigen ? {eigen: true} : {}));
+}
+async function fbLade(neu) { // Liste lesen und offene Wertungen nachsehen. Bis zur endgültigen Wertung, höchstens drei Wochen lang, je Aufgabe einmal pro Sitzung
+  try { fbL = await fbApi('liste'); fbF = ''; } catch (e) { fbL = null; fbF = FBF[e.message] || FBF.server; return fbZeig(); } fbZeig(); let da = false; const alt = tagVor(fbHeute(), 21);
+  for (const g of Flugbuch.paare(fbL)) { const id = g.p.aufgabe?.id, w = g.e.soaringspot; if (g.p.art !== 'wettbewerb' || !id || g.p.tag > fbHeute() || !neu && (g.p.tag < alt || w?.status === 'official' && (!fbKz || w.eigen) || fbFrag.has(id + fbKz))) continue; fbFrag.add(id + fbKz);
+    try { const r = await fetch(`api/ss/wertung?${new URLSearchParams({id, kz: fbKz})}`), a = await r.json(); if (a.fehler) throw Error(a.fehler); if (!a.gestartet) continue; const {stand: _, ...werte} = a; await fbApi('ergebnis', {gruppe: g.gruppe, quelle: 'soaringspot', werte}); da = true; } catch (e) { fbF = WBF[e.message] || WBF.dienst; break; } }
+  if (da) try { fbL = await fbApi('liste'); } catch {} if (da || fbF) fbZeig();
+}
+async function fbIgc(o) { // gelesenen Flug dem Tag zuordnen, wenn er im Umkreis des Platzes begann
+  if (!fbL) try { fbL = await fbApi('liste'); } catch { return 0; } let n = 0;
+  for (const g of Flugbuch.paare(fbL)) if (g.p.tag === o.date && Core.dist(o.ort, [g.p.platz.lat, g.p.platz.lon]) < 40) try { await fbApi('ergebnis', {gruppe: g.gruppe, quelle: 'igc', werte: {km: o.km ?? null, kmh: o.v ?? null, steigen: o.climb ?? null, kreisanteil: o.share ?? null, hoch: o.hoch ?? null, stunden: o.dur, hinweis: o.why || null}}); n++; } catch {} return n;
+}
+const ZIEL = {ja: 'im Ziel', aussen: 'außengelandet', motor: 'Motor benutzt'};
+function fbZeig() {
+  const L = fbL ? Flugbuch.paare(fbL) : [], fertig = g => g.e.soaringspot || g.e.igc?.kmh || g.e.eingabe, F = L.filter(g => g.rechtzeitig && fertig(g)), W = F.filter(g => g.p.art === 'wettbewerb' && g.e.soaringspot), z = (v, k = 0) => v == null ? '–' : k ? f1(v) : f0(v), offen = document.activeElement?.closest?.('#fb form'); if (offen) return; // nicht unter den Fingern neu zeichnen
+  const zeile = g => { const p = g.p, e = g.e, w = e.soaringspot, i = e.igc, m = e.eingabe, k = p.kennwerte || {}, v = (p.rechnung?.je || []).map(x => x.kmh).filter(x => x != null), aus_ = m ? m.ziel !== 'ja' && ZIEL[m.ziel] : w?.eigen && !w.eigen.ziel && 'nicht im Ziel', ist = m?.kmh ?? (aus_ ? null : w?.eigen?.ziel ? w.eigen.kmh : i?.kmh), weit = m?.km ?? w?.eigen?.km ?? i?.km, aus = w ? 100 * (1 - w.imZiel / w.gestartet) : null;
+    return `<details class="fbz" data-g="${esc(g.gruppe)}"><summary>${esc(datum(p.tag))}${p.tag.slice(0, 4) === fbHeute().slice(0, 4) ? '' : ' ' + p.tag.slice(0, 4)}, ${esc(p.aufgabe?.wettbewerb || p.platz.name)}, ${f0(p.strecke.km)} km: ${v.length ? `gerechnet ${f0(Math.min(...v))} km/h` : 'nicht zu schaffen gerechnet'}, ${aus_ || (ist != null ? `geflogen ${f0(ist)} km/h` : m ? ZIEL[m.ziel] : fertig(g) ? 'Ergebnis da' : p.tag > fbHeute() ? 'Flug steht noch bevor' : 'Ergebnis fehlt')}</summary>
+    <div style="overflow-x:auto"><table><thead><tr><th></th><th>Prognose</th><th>Ergebnis</th></tr></thead><tbody><tr><td>Schnitt km/h</td><td>${v.length ? sp1(v) : '–'}</td><td>${z(ist)}</td></tr><tr><td>Strecke km</td><td>${f0(p.strecke.km)}</td><td>${z(weit)}</td></tr>${w ? `<tr><td>Mitte der Klasse km/h</td><td></td><td>${z(w.median)}</td></tr><tr><td>Nicht im Ziel</td><td></td><td>${w.gestartet - w.imZiel} von ${w.gestartet} (${f0(aus)} %)</td></tr>` : ''}<tr><td>Steigen m/s</td><td>${z(k.steigen, 1)}</td><td>${i?.steigen != null ? z(i.steigen, 1) + ' (im Kreis)' : '–'}</td></tr><tr><td>Arbeitshöhe über Grund m</td><td>${z(k.hoehe)}</td><td></td></tr><tr><td>Wind km/h</td><td>${z(k.wind)}</td><td></td></tr><tr><td>Wolkenschirm %</td><td>${z(k.schirm)}</td><td></td></tr><tr><td>Unterschied der Modelle beim Steigen m/s</td><td>${z(k.streuung, 1)}</td><td></td></tr></tbody></table></div>
+    <p class="sm mut">Prognose gespeichert ${uhrT(p.gespeichert)}, Wetterdaten von ${uhrT(p.modellstand.gerechnet)}, Rechenversion ${esc(p.rechenversion)}${g.n > 1 ? `, ${g.n} Fassungen, gezeigt ist ${g.rechtzeitig ? 'die letzte vor dem Abflug' : 'die letzte'}` : ''}.${g.rechtzeitig ? '' : ' <b>Erst nach der Abflugzeit gespeichert, zählt deshalb nicht für die Auswertung.</b>'}${w ? ` Wertung ${w.status === 'official' ? 'endgültig' : 'noch vorläufig'}, abgerufen ${uhrT(w.gespeichert)}.${fbKz && !w.eigen ? ` Das Kennzeichen ${esc(fbKz)} steht nicht in dieser Wertung.` : ''}` : ''}${i ? ` Flugdatei zugeordnet${i.hinweis ? `, eingeschränkt auswertbar: ${esc(i.hinweis)}` : ''}.` : ''}${m?.notiz ? ` Notiz: ${esc(m.notiz)}` : ''}</p>
+    ${p.tag <= fbHeute() ? `<form data-fbf><div class="row" style="align-items:end"><label class="f"><span>Ausgang</span><select name="ziel">${Object.entries(ZIEL).map(([a, b]) => `<option value="${a}"${m?.ziel === a ? ' selected' : ''}>${b}</option>`).join('')}</select></label><label class="f"><span>Schnitt km/h</span><input name="kmh" type="number" min="20" max="250" step="0.1" value="${m?.kmh ?? ''}" style="width:110px"></label><label class="f"><span>Strecke km</span><input name="km" type="number" min="1" max="2000" step="0.1" value="${m?.km ?? ''}" style="width:110px"></label><label class="f"><span>Notiz</span><input name="notiz" maxlength="200" value="${esc(m?.notiz ?? '')}"></label><button>Ergebnis speichern</button></div></form>` : ''}</details>`; };
+  const auf = new Set([...document.querySelectorAll('#fb .fbz[open]')].map(x => x.dataset.g));
+  $('fb').innerHTML = `<p>Die App hebt jede Prognose vor dem Flug unverändert auf und stellt sie danach dem Ergebnis gegenüber. Alles bleibt auf diesem Mac.</p>
+    <div class="cols"><div><h3>Im Wettbewerb</h3><ul><li>Vor dem Abflug mit frischen Wetterdaten die Aufgabe einmal unter „Wettbewerbstag“ öffnen.</li><li>Danach nichts. Die Wertung holt die App von SoaringSpot, wenn du diese Seite öffnest.</li></ul></div><div><h3>Im freien Flug</h3><ul><li>Am Vorabend oder am Morgen die Strecke als Plan speichern.</li><li>Danach die IGC-Datei unten laden oder das Ergebnis hier eintragen.</li></ul></div></div>
+    <form id="fbK" class="row" style="align-items:end;margin-bottom:14px"><label class="f"><span>Dein Wettbewerbskennzeichen</span><input name="kz" maxlength="4" autocapitalize="characters" value="${esc(fbKz)}" style="width:110px"></label><button>Merken</button>${L.some(g => g.p.art === 'wettbewerb') ? '<button type="button" data-fbneu>Wertungen neu holen</button>' : ''}</form>
+    ${fbF ? `<p class="warn" role="status"><b>${esc(fbF)}</b></p>` : ''}${L.length ? `<p><b>${F.length} ${F.length === 1 ? 'Tag' : 'Tage'} mit Prognose und Ergebnis</b>, davon ${W.length} ${W.length === 1 ? 'Wertungstag' : 'Wertungstage'}. Ab etwa 40 Wertungstagen lässt sich prüfen, ob eine niedrige Arbeitshöhe viele Außenlandungen ankündigt.</p>${L.map(zeile).join('')}` : fbL ? '<p>Noch keine Prognose gespeichert.</p>' : ''}`;
+  for (const x of document.querySelectorAll('#fb .fbz')) if (auf.has(x.dataset.g)) x.open = true;
+}
+const sp1 = v => { const a = f0(Math.min(...v)), b = f0(Math.max(...v)); return a === b ? a : `${a} bis ${b}`; };
+$('fb').addEventListener('submit', async e => { e.preventDefault(); const f = e.target, q = new FormData(f), zahl = k => q.get(k) === '' ? null : +q.get(k); document.activeElement?.blur();
+  if (f.id === 'fbK') { fbKz = String(q.get('kz')).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); try { localStorage.sfwKz = fbKz; } catch {} return fbLade(); }
+  try { await fbApi('ergebnis', {gruppe: f.closest('[data-g]').dataset.g, quelle: 'eingabe', werte: {ziel: q.get('ziel'), kmh: zahl('kmh'), km: zahl('km'), notiz: String(q.get('notiz')).trim() || null}}); } catch (x) { fbF = FBF[x.message] || FBF.speichern; return fbZeig(); } fbLade(); });
+$('fb').addEventListener('click', e => { if (e.target.closest('[data-fbneu]')) fbLade(true); });
 /* Eigene Flüge: nur die Kennzahlen bleiben, und nur auf diesem Gerät */
 const igcF = f => f.why ? null : 100 * f.vn / Core.perf({...S.set, pf: 100}).v(f.climb);
 function igcShow() {
@@ -733,9 +786,9 @@ function igcShow() {
 }
 $('igcB').onclick = () => $('igcFile').click(); $('igcDel').onclick = () => { S.igc = []; $('igcMsg').textContent = ''; save(); igcShow(); show(); };
 $('igcFile').onchange = async e => {
-  const bad = [], F = [...e.target.files]; e.target.value = ''; let n = 0;
-  for (const f of F) { $('igcMsg').textContent = `Werte Flug ${++n} von ${F.length} aus …`; await new Promise(r => setTimeout(r)); try { const o = Igc.evaluate(new TextDecoder('latin1').decode(await f.arrayBuffer())); if (!S.igc.some(x => x.date === o.date && Math.abs(x.dur - o.dur) < .01)) S.igc.push(o); } catch { bad.push(f.name); } }
-  S.igc.sort((a, b) => b.date.localeCompare(a.date)); $('igcMsg').textContent = bad.length ? `Nicht lesbar: ${bad.join(', ')}` : `${F.length} ${F.length === 1 ? 'Datei' : 'Dateien'} ausgewertet.`; save(); igcShow(); show();
+  const bad = [], F = [...e.target.files]; e.target.value = ''; let n = 0, zu = 0;
+  for (const f of F) { $('igcMsg').textContent = `Werte Flug ${++n} von ${F.length} aus …`; await new Promise(r => setTimeout(r)); try { const o = Igc.evaluate(new TextDecoder('latin1').decode(await f.arrayBuffer())); zu += await fbIgc(o); delete o.ort; if (!S.igc.some(x => x.date === o.date && Math.abs(x.dur - o.dur) < .01)) S.igc.push(o); } catch { bad.push(f.name); } }
+  S.igc.sort((a, b) => b.date.localeCompare(a.date)); $('igcMsg').textContent = bad.length ? `Nicht lesbar: ${bad.join(', ')}` : `${F.length} ${F.length === 1 ? 'Datei' : 'Dateien'} ausgewertet.${zu ? ` ${zu} ${zu === 1 ? 'Flug' : 'Flüge'} im Flugbuch ergänzt.` : ''}`; save(); igcShow(); show(); if (zu) fbLade();
 };
 $('igcOut').onclick = e => { const b = e.target.closest('#igcSet'); if (b) { S.set.pf = +b.dataset.v; vals(); load(); $('igcMsg').textContent = `Leistungsfaktor steht jetzt auf ${S.set.pf} %.`; } };
 igcShow();

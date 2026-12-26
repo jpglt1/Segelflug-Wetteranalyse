@@ -50,6 +50,15 @@ Der Zuschlag beim Steigen ist damit verworfen. Außenlander zählen im Median al
 
 Vergangener Wettbewerbstag aus dem Prognosestand vom Morgen: `.venv/bin/python daten/rueckblick.py web/rueckblick-klix-2026-04-27.json 2026-04-27 51.2739 14.5064 Klix --box 50.3,53.7,12.3,17.1` und Eintrag in `DEMOS` (`web/app.js`). Quelle ist die Single Runs API von Open-Meteo (Läufe ab April 2026). Sie führt weniger Druckflächen als der tägliche Betrieb, die Thermikhöhe von ICON weicht dadurch meist um weniger als 200 m ab, abends auch mehr.
 
+Tempo im Hochgebirge: Ab 1.200 m Relief im Umkreis von rund 15 km gilt von März bis September ein Monatswert (`MTN` in `web/core.js`), der mittlere Schnitt der je zehn weitesten Flüge des Tages in der Provence an 261 Tagen. Er ist an guten und schlechten Tagen gleich und für andere Gebirge nicht geprüft. Eigene Aufgaben und Wettbewerbstage rechnen mit der Thermik. Schalter: „Flugzeug und Schwellen“.
+
+## Flugbuch
+`daten/flugbuch.py` hebt Prognosen im Ordner `flugbuch/` auf, nur auf diesem Rechner und nicht im Repository. Gespeichert wird beim Öffnen einer Wettbewerbsaufgabe und mit jedem gespeicherten Plan, sofern aktuelle Wetterdaten (`--neu`) geladen sind. Einen Lauf von selbst gibt es nicht.
+- Jede Prognose ist eine eigene, schreibgeschützte Datei mit Zeitstempel und Rechenversion (Prüfsumme der Rechendateien) vom Server, dazu Modellstand, Einstellungen, Kennwerte und Rohfelder des Tages (rund 80 kB, ohne Wind je Höhe). Nachträglich eintragen geht nicht.
+- Für die Auswertung zählt je Aufgabe oder Platz und Tag die letzte Fassung vor der Abflugzeit.
+- Ergebnisse liegen getrennt: Wertung von SoaringSpot (nur Median, Anzahl im Ziel und die eigene Zeile), IGC-Datei oder Eingabe. Jede geänderte Fassung bleibt erhalten.
+- Kennwerte: Mittel entlang der Strecke von 13 bis 17 Uhr Ortszeit, Wolken nur am Platz.
+
 ## Wettbewerbstag und SoaringSpot
 
 Die Abflugöffnung lässt sich von Hand ändern, denn sie wird oft erst über Funk angesagt oder falsch eingetragen. Die Suche nach einem Namen kann bei SoaringSpot über eine Minute dauern, geöffnete Wettbewerbe bleiben deshalb in der Liste.
