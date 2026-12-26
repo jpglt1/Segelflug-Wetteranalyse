@@ -17,16 +17,6 @@ const Briefing = (() => {
   }
   const RI = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
   const richtung = g => RI[Math.round((g % 360 + 360) % 360 / 45) % 8];
-  // Welche Seite des Platzes ist besser? Summe der Reisegeschwindigkeit bei 50, 100 und 150 km, 12 bis 16 Uhr
-  function region(Fs, d, home, set) {
-    const P = C.perf(set), je = Fs.map(F => {
-      const v = RI.map((_, i) => { let s = 0, n = 0; for (const km of [50, 100, 150]) for (let t = 12; t <= 16; t++) { const w = C.at(F, d, t, ...C.move(home, i * 45, km)); if (!w) continue; n++; if (C.usable(w[0], w[1], w[4], set)) s += P.v(w[0]); } return n > 7 ? s / n : null; });
-      const g = v.filter(x => x != null), m = g.reduce((p, q) => p + q, 0) / (g.length || 1), b = Math.max(...g, 0); return {i: v.indexOf(b), plus: m > 0 ? b / m - 1 : 0};
-    });
-    if (!je.length || je.some(q => q.plus <= 0)) return null;
-    const ab = Math.abs((je[0].i - je.at(-1).i + 12) % 8 - 4), klar = je.every(q => q.plus >= .1) && ab <= 1;
-    return {klar, name: RI[je[0].i], modelle: je.length, uneins: ab > 1 && je.every(q => q.plus >= .1)};
-  }
   function wind(F, d, t, p) { const w = F && C.at(F, d, t, p[0], p[1]); if (!w) return null; const u = w[2], v = w[3]; return {kmh: Math.hypot(u, v), aus: richtung(Math.atan2(-u, -v) * 180 / Math.PI)}; }
   // Mittlerer Wind längs des Kurses je Schenkel, positiv ist Rückenwind
   function schenkel(F, d, pts, log) {
@@ -57,6 +47,46 @@ const Briefing = (() => {
     for (const e of log) { const c = C.cell(T, e[6], e[7]); if (c >= 0) { const h = e[9] - T.mid[c] * 20; min = Math.min(min, h); if (h < 1000) tief += e[0] - last; if (h < 600) knapp += e[0] - last; } last = e[0]; }
     return min < 1e5 ? {min, tief: tief / last, knapp: knapp / last} : null;
   }
+  /* Karte des Tages: Potenzial je Zelle und Modell (Reisegeschwindigkeit je nutzbarer Stunde, aufsummiert).
+     Beste Bereiche: Zellen, die in jedem gerechneten Modell zum besten Fünftel gehören */
+  function gebiet(Fs, d, set, K = 40) {
+    const P = C.perf(set), F0 = Fs[0], n = F0.n, la0 = F0.lats[0], la1 = F0.lats[n - 1], lo0 = F0.lons[0], lo1 = F0.lons[n - 1];
+    const ort = k => [la0 + (la1 - la0) * ((k / K | 0) + .5) / K, lo0 + (lo1 - lo0) * (k % K + .5) / K];
+    const je = Fs.map(F => Array.from({length: K * K}, (_, k) => { const [la, lo] = ort(k); let s = 0, m = 0; for (let t = F.h0; t < F.h0 + F.nh; t++) { const w = C.at(F, d, t, la, lo); if (!w) continue; m++; if (C.usable(w[0], w[1], w[4], set)) s += P.v(w[0]); } return m > 5 ? s : null; }));
+    const wert = je[0].map((_, k) => { const v = je.map(x => x[k]); return v.includes(null) ? null : Math.min(...v); }), voll = wert.map((v, k) => v == null ? -1 : k).filter(k => k >= 0); if (!voll.length) return null;
+    const q = (x, p) => { const s = voll.map(k => x[k]).sort((a, b) => a - b); return s[Math.min(s.length - 1, s.length * p | 0)]; }, gr = je.map(x => q(x, .8)), klar = je.every((x, i) => gr[i] > 100 && gr[i] >= 1.1 * q(x, .5));
+    const best = new Uint8Array(K * K); if (klar) for (const k of voll) if (je.every((x, i) => x[k] >= gr[i])) best[k] = 1;
+    // zusammenhängende Bereiche, Kleinstflächen unter 8 Zellen fallen weg
+    const seen = new Uint8Array(K * K), zonen = [];
+    for (const k0 of voll) { if (!best[k0] || seen[k0]) continue; const S = [k0], Z = []; seen[k0] = 1; while (S.length) { const k = S.pop(); Z.push(k); const i = k % K, j = k / K | 0; for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) { const m = b * K + a; if (a >= 0 && b >= 0 && a < K && b < K && best[m] && !seen[m]) { seen[m] = 1; S.push(m); } } }
+      if (Z.length < 8) for (const k of Z) best[k] = 0; else { const c = Z.map(ort), g = [c.reduce((s, p) => s + p[0], 0) / c.length, c.reduce((s, p) => s + p[1], 0) / c.length], kern = c.reduce((a, b) => C.dist(b, g) < C.dist(a, g) ? b : a), v = Z.map(k => wert[k]); zonen.push({zellen: Z.length, kern, km: v.reduce((a, b) => a + b, 0) / v.length}); } }
+    return {K, je, wert, best, klar, zonen: zonen.sort((a, b) => b.zellen - a.zellen), la0, la1, lo0, lo1};
+  }
+  /* Umlaufrichtung: dieselbe Aufgabe vorwärts und rückwärts, je Modell der schnellste Abflug mit Ankunft bis zur Reservestunde.
+     Erst ab 3 km/h Unterschied in allen Modellen gilt eine Richtung als besser; die Schwelle ist gesetzt */
+  const uhr = pts => { let s = 0; for (let i = 0; i < pts.length - 1; i++) s += (pts[i + 1][1] - pts[i][1]) * (pts[i + 1][0] + pts[i][0] - 2 * pts[0][0]); return s > 0; };
+  function umlauf(Fs, d, pts, set, bis, ende) { // ende: gerechnetes Thermikende, falls die Reservestunde in keiner Richtung reicht
+    const u = vergleich(Fs, d, pts, set, bis); if (!u || u.art !== 'keine' || !ende) return u; const w = vergleich(Fs, d, pts, set, ende); w.knapp = w.art !== 'keine'; return w;
+  }
+  function vergleich(Fs, d, pts, set, bis) {
+    if (pts.length < 4 || C.dist(pts[0], pts.at(-1)) > 5) return null;
+    const lauf = p => { const sw = C.sweep(Fs, d, p, set), je = Fs.map((_, i) => { const ok = sw.filter(x => x.r[i].ok && x.r[i].t <= bis).sort((a, b) => b.r[i].v - a.r[i].v)[0]; return ok ? {t0: ok.t0, r: ok.r[i]} : null; }); return {pts: p, uhr: uhr(p), nach: kurs(p[0], p[1]), je}; };
+    const a = lauf(pts), b = lauf([...pts].reverse()), da = a.je.every(Boolean), db = b.je.every(Boolean);
+    if (!da && !db) return {art: 'keine', a, b};
+    if (da !== db) return {art: 'nur', gut: da ? a : b, schlecht: da ? b : a, diff: null};
+    const diff = a.je.map((x, i) => x.r.v - b.je[i].r.v), vor = Math.sign(diff[0]), gut = vor >= 0 ? a : b;
+    return {art: diff.every(x => Math.abs(x) < 3) ? 'gleich' : diff.every(x => x * vor >= 3) ? 'klar' : 'uneins', gut, schlecht: gut === a ? b : a, diff: diff.map(x => x * (vor || 1))};
+  }
+  const kurs = (p, q) => richtung(Math.atan2((q[1] - p[1]) * Math.cos((p[0] + q[0]) / 2 * Math.PI / 180), q[0] - p[0]) * 180 / Math.PI);
+  // Je Schenkel: Uhrzeit, mittleres Steigen, Höhe, Wind längs und Geschwindigkeit
+  function etappen(F, d, x) {
+    const o = [], L = x.r.log; let a = 0, t = x.t0;
+    for (let l = 1; l < x.pts.length; l++) {
+      const D = C.dist(x.pts[l - 1], x.pts[l]), e = L.filter(q => q[0] > a + .1 && q[0] <= a + D + .1), w = schenkel(F, d, [x.pts[l - 1], x.pts[l]], e.map(q => [q[0] - a, ...q.slice(1)]))[0]; if (!e.length) break;
+      const t1 = e.at(-1)[1], m = k => e.reduce((s, q) => s + q[k], 0) / e.length; o.push({nach: kurs(x.pts[l - 1], x.pts[l]), km: D, von: t, bis: t1, steigen: m(2), hoehe: m(9), laengs: w ? w.laengs : 0, v: D / (t1 - t)}); a += D; t = t1;
+    }
+    return o;
+  }
   // Abflugzeiten, die in allen gerechneten Modellen durchkommen und vor der Reservestunde ankommen
   function abflug(sw, bis) { const ok = sw.filter(x => x.r.every(r => r.ok && r.t <= bis)); if (!ok.length) return null; const n = ok.at(-1).t0 - ok[0].t0; return {von: ok[0].t0, bis: ok.at(-1).t0, luecke: ok.length - 1 < n / .5}; }
   // Hinweise, die nicht in die Rechnung eingehen
@@ -71,6 +101,6 @@ const Briefing = (() => {
     else o.push({t: `Boden: am Vortag ${vortag < .1 ? 'kein nennenswerter Regen' : vortag.toFixed(1).replace('.', ',') + ' mm Regen'} zwischen 9 und 19 Uhr. Gemessene oder gerechnete Bodenfeuchte fehlt noch.`});
     return o;
   }
-  return {PH, phase, span, fenster, rang, varianten, region, wind, schenkel, sicherheit, arbeitshoehe, abflug, hinweise, richtung};
+  return {PH, phase, span, fenster, rang, varianten, wind, schenkel, sicherheit, arbeitshoehe, abflug, hinweise, richtung, gebiet, umlauf, etappen};
 })();
 if (typeof module !== 'undefined') module.exports = Briefing;
