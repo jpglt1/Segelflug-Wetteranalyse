@@ -66,8 +66,8 @@ const Wettbewerb = (() => {
     if (T.aus.length) o.push({n: 'Für diese Aufgabe ausgenommene Lufträume', w: [{t: T.aus.join(', '), q: 'daten'}]});
     return o;
   }
-  function starthoehe(T, platz) { // kleinste genannte Abflughöhe über NN; ohne Bezug gilt sie als über NN, das ist der kleinere Wert
-    const L = [...(T.warn.startH ? [{v: T.warn.startH, q: 'daten', ref: 'msl'}] : []), ...text(T).filter(q => q.k === 'startH').map(q => ({v: q.v + (q.ref === 'agl' ? platz : 0), q: 'text', ref: q.ref}))]; return L.sort((a, b) => a.v - b.v)[0] || null;
+  function starthoehe(T, platz) { // kleinste genannte Abflughöhe über NN; ohne Bezug gilt sie als über NN, außer das läge am oder unter dem Platz (agl?)
+    const L = [...(T.warn.startH ? [{v: T.warn.startH, q: 'daten', ref: 'msl'}] : []), ...text(T).filter(q => q.k === 'startH').map(q => ({v: q.v + (q.ref === 'agl' ? platz : 0), q: 'text', ref: q.ref || (q.v < platz + 150 ? 'agl?' : null)})).map(q => q.ref === 'agl?' ? {...q, v: q.v + platz} : q)]; return L.sort((a, b) => a.v - b.v)[0] || null;
   }
   function zielhoehe(T) { // {v, ref, q}: ref null, wenn der Text den Bezug nicht nennt
     const L = text(T).filter(q => q.k === 'zielH'); if (T.warn.zielMin) { const h = Math.max(...L.filter(q => q.ref !== 'agl').map(q => q.v), 0); return h > T.warn.zielMin + 5 ? {v: Math.round(h), ref: 'msl', q: 'streit'} : {v: Math.round(T.warn.zielMin), ref: 'msl', q: 'daten'}; } return L.length ? {v: Math.round(L[0].v), ref: L[0].ref, q: 'text', mehr: L.length > 1} : null;
@@ -133,7 +133,7 @@ const Wettbewerb = (() => {
     for (const q of L) { const g = loese(q.plus, q.quer, nah); if (!g.best || !g.v.every(Boolean)) continue; const plus = Math.min(...g.v) / Math.min(...G0.v) - 1, alle = g.v.every((v, m) => v >= G0.v[m]); if (!W || (alle && !W.alle) || alle === W.alle && plus > W.plus) W = {...g, i: q.i, art: q.art, plus, alle}; }
     const nimm = !!W && G0.v.every(Boolean) && W.alle && W.plus >= VORTEIL, g = nimm ? W : G0; let a = G0.best.z, e = a; const gut = z => G0.V[z] >= GUT * G0.best.v; while (gut(a - 1)) a--; while (gut(e + 1)) e++; let za = zeiten[a], ze = zeiten[e];
     if (nimm) { a = e = g.best.z; const ok = z => g.V[z] >= GUT * g.best.v; while (ok(a - 1)) a--; while (ok(e + 1)) e++; za = nah[a]; ze = nah[e]; }
-    return {...o, geht: true, je: g.best.je, t0: g.best.t0, von: za, bis: ze, pts: g.pts, km: g.km, x: g.x, varianten: L.length, variante: nimm ? {i: W.i, art: W.art} : null, vorteil: W ? {plus: W.plus, alle: W.alle, i: W.i, art: W.art, kmh: Math.min(...W.v) - Math.min(...G0.v)} : null, tiefe: R.map((p, i) => F[i] && {i, km: C.dist(LL(p), g.pts[i]), kurs: kurs(LL(p), g.pts[i])})};
+    return {...o, geht: true, je: g.best.je, t0: g.best.t0, von: za, bis: ze, pts: g.pts, km: g.km, x: g.x, varianten: L.length, variante: nimm ? {i: W.i, art: W.art, ende: G0.best.je.map((q, m) => q.art === 'ende' ? {m, km: q.km} : null).filter(Boolean)} : null, vorteil: W ? {plus: W.plus, alle: W.alle, i: W.i, art: W.art, kmh: Math.min(...W.v) - Math.min(...G0.v)} : null, tiefe: R.map((p, i) => F[i] && {i, km: C.dist(LL(p), g.pts[i]), kurs: kurs(LL(p), g.pts[i])})};
   }
 
   /* Endanflug rückwärts vom Ziel: Polare des Flugzeugs, Fahrt nach MacCready mc, Wind des Modells, ohne Auf- und Abwinde.

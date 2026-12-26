@@ -42,10 +42,10 @@ Getroffene Annahmen, alle leicht änderbar:
 - Sektorenaufgabe: Ziel sind fünf Minuten über der Mindestzeit (`PUFFER`). Verglichen werden Varianten, in denen ein Sektor tiefer, flacher oder seitlich versetzt genutzt wird. Ab 3 % Vorteil (`VORTEIL`), wenn kein Modell langsamer wird, gilt die schnellste, sonst werden alle Sektoren gleichmäßig genutzt.
 - Endanflug: Polare, MacCready aus dem Steigen am Ende, Wind des langsameren Modells. „Vorsichtig“ heißt 70 % der Gleitzahl.
 - Zielhöhe: Aufgabendaten vor Text. Nennt der Text mehr, gilt der größere Wert. Ohne Bezug gilt sie über Platz, ohne Angabe 200 m über Platz.
-- Der Flug beginnt in der kleineren aus Arbeitshöhe und erlaubter Abflughöhe, das Steigen auf Arbeitshöhe kostet Zeit. Nennen Daten und Text verschiedene Grenzen, gilt die kleinere. Ohne Bezug gilt sie über NN. Der Höhenunterschied zwischen Abflug und Ziel wird nicht gutgeschrieben.
+- Der Flug beginnt in der kleineren aus Arbeitshöhe und erlaubter Abflughöhe, das Steigen auf Arbeitshöhe kostet Zeit. Nennen Daten und Text verschiedene Grenzen, gilt die kleinere. Ohne Bezug gilt sie über NN, außer das läge weniger als 150 m über dem Platz, dann über Grund mit Hinweis. Der Höhenunterschied zwischen Abflug und Ziel wird nicht gutgeschrieben.
 - Prognosen ab 36 Stunden Alter liefern keine Abflugzeit mehr.
 - Renntage werden von Punktmitte zu Punktmitte gerechnet.
-- Luftraum: Es gilt allein die OpenAir-Datei des Wettbewerbs (von SoaringSpot oder von Hand geladen), ohne die für die Aufgabe ausgenommenen Lufträume. CUB-Dateien liest die App nicht. Fehlt eine lesbare Datei, rechnet sie mit openAIP und warnt.
+- Luftraum: Es gilt allein die OpenAir-Datei des Wettbewerbs (von SoaringSpot oder von Hand geladen), ohne die für die Aufgabe ausgenommenen Lufträume. CUB-Dateien liest die App nicht. Einträge mit unbekannter Klasse oder ohne lesbare Grenzen nennt sie einzeln, die Klassen E, F, G und W bleiben still außen vor. Fehlt eine lesbare Datei, rechnet sie mit openAIP und warnt.
 
 ## Datenschutz
 IGC-Dateien und Einstellungen bleiben im Browser. Keine Flugdaten, Schlüssel oder persönlichen Angaben einchecken. Auch die Landewiesen nicht: Die Weitergabe ist nicht geklärt.
