@@ -33,7 +33,7 @@ def laeuft():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--neu', action='store_true', help='Wetterdaten neu rechnen, dauert mehrere Minuten')
+    ap.add_argument('--neu', action='store_true', help='Wetterdaten neu rechnen, dauert bis zu 40 Minuten')
     ap.add_argument('--luftraum', action='store_true', help='Lufträume neu holen, dauert etwa eine halbe Minute')
     ap.add_argument('--landewiesen', action='store_true', help='CUPX-Dateien aus dem Ordner landewiesen einlesen')
     ap.add_argument('--ohne-browser', action='store_true')
@@ -49,7 +49,7 @@ def main():
     print('App:', URL, '\n' + ('Wetterdaten vom ' + time.strftime('%d.%m.%Y %H:%M', time.localtime(I['generated'])) if I else 'Keine aktuellen Wetterdaten, die Rückblicke funktionieren.'), flush=True); auf()
     try:
         if a.neu:
-            print('Neue Wetterdaten werden gerechnet, das dauert mehrere Minuten.', flush=True)
+            print('Neue Wetterdaten werden gerechnet, das dauert bis zu 40 Minuten.', flush=True)
             if rechnen(): print('Fertig. Lade die Seite im Browser neu.', flush=True)
             else: print('Die Berechnung ist gescheitert (Internetverbindung?).', 'Vorhandene Daten bleiben erhalten.', flush=True)
         print('Beenden: ctrl+C oder dieses Fenster schließen.', flush=True)

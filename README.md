@@ -21,7 +21,7 @@ Bis die App fertig ist, läuft sie nur auf dem eigenen Rechner. GitHub ist der S
 `start.command` im Finder doppelklicken, oder im Terminal `./start.command`. Nötig ist Python ab 3.12, alles Weitere richtet das Skript beim ersten Start in `.venv/` ein.
 - Die App liegt unter http://127.0.0.1:8765/ und ist nur auf diesem Rechner erreichbar.
 - Wetterdaten werden nie von selbst gerechnet. Zum Entwickeln genügen die Rückblicke Dinslaken und Alpen.
-- `./start.command --neu` rechnet aktuelle Daten, das dauert mehrere Minuten.
+- `./start.command --neu` rechnet aktuelle Daten, das dauert bis zu 40 Minuten.
 - `./start.command --luftraum` holt die Lufträume neu, etwa einmal im Monat. `./start.command --landewiesen` liest neue CUPX-Dateien ein.
 
 Vergangene Tage: `.venv/bin/python daten/raster.py web/daten --date 2026-07-11 --days 5`

@@ -44,14 +44,16 @@ def waermestrom(lats, lons, t0, t1):
     lats, lons = np.asarray(lats, float), np.asarray(lons, float)
     j, i = np.round((LA1 - lats) / D).astype(int), np.round((lons - LO0) / D).astype(int); ok = (j >= 0) & (j < NJ) & (i >= 0) & (i < NI)
     out = np.full((len(lats), t1 - t0), np.nan)
-    L = {}
+    F, laeufe = {}, set()      # Während ein neuer Lauf erscheint, nennt die Liste je Zeitabschnitt verschiedene Läufe. Die Adressen unterscheiden sich nur im Laufdatum.
     for r in json.loads(hole(LISTE))['resources']:
         m = re.fullmatch(r'arome__0025__SP3__(\d+)H(\d+)H__(\d{4}-\d\d-\d\dT\d\d:00:00Z)\.grib2', r['title'])
-        if m: L.setdefault(m[3], []).append((int(m[1]), int(m[2]), r['url']))
-    lauf = max((l for l, v in L.items() if len(v) >= 9), default=None)
+        if m: F[int(m[1]), int(m[2])] = r['url'].replace(m[3], '{lauf}'); laeufe.add(m[3])
+    if len(F) < 9: raise ValueError('AROME-Liste unvollständig')
+    da = lambda u: not subprocess.run(['curl', '-sfIL', '-m', '20', '-o', '/dev/null', u]).returncode
+    with ThreadPoolExecutor(5) as ex: lauf = next((l for l in sorted(laeufe, reverse=True) if all(ex.map(da, [u.replace('{lauf}', l) for u in F.values()]))), None)
     if not lauf: raise ValueError('kein vollständiger AROME-Lauf')
     start = int(dt.datetime.fromisoformat(lauf.replace('Z', '+00:00')).timestamp()) // 3600
-    U = [u for a, b, u in sorted(L[lauf]) if start + b >= t0 and start + a <= t1]
+    U = [u.replace('{lauf}', lauf) for (a, b), u in sorted(F.items()) if start + b >= t0 and start + a <= t1]
     S = {0: np.zeros(ok.sum())}
     with ThreadPoolExecutor(5) as ex:
         for x in ex.map(lambda u: paket(u, j[ok], i[ok]), U): S.update(x)
