@@ -168,6 +168,6 @@ const Core = (() => {
   function sweep(Fs, d, pts, set) {
     const o = []; for (let t0 = 9; t0 <= 16; t0 += .5) o.push({t0, r: Fs.map(F => fly(F, d, pts, t0, set, true))}); return o;
   }
-  return {unpack, unpackTerrain, cell, perf, dayStats, consensus, family, at, dist, move, fly, freeFlight, sweep, median, usable};
+  return {unpack, unpackTerrain, cell, perf, dayStats, consensus, family, at, dist, move, shape, fly, freeFlight, sweep, median, usable};
 })();
 if (typeof module !== 'undefined') module.exports = Core;

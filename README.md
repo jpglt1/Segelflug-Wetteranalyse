@@ -1,11 +1,11 @@
 # Segelflug Wetterfenster
 
-App für Segelflieger: vergleicht sechs Wettermodelle, zeigt je Tag Thermikfenster und Potenzial, sucht im freien Flug die größte Strecke und bewertet Wettbewerbsaufgaben nach Abflugzeit. Gerechnet wird für jeden Platz zwischen 39° und 57° Nord, 7° West und 22° Ost.
+App für Segelflieger: Entscheidungsbriefing aus sechs Wettermodellen. Je Zeitpunkt gibt es eine Ansicht: Tage auswählen (5 bis 3 Tage vorher), Plan A und B (2 Tage vorher), Aufgabe und Abflugfenster (Vorabend), Abweichungen (Flugmorgen) und Auswertung nach dem Flug. Streckenideen sind grobe Spannen für die Feinplanung in anderen Diensten. Gerechnet wird für jeden Platz zwischen 39° und 57° Nord, 7° West und 22° Ost.
 
 **Keine Flugwetterberatung.** NOTAM, Hangflug, Wellen und Talwinde sind nicht berücksichtigt.
 
 ## Aufbau
-- `web/` ist die Webseite, ohne Bauschritt. `core.js` rechnet Polare, Potenzial und Strecken, `daten.js` lädt die Rasterdaten, `igc.js` wertet eigene Flüge im Browser aus.
+- `web/` ist die Webseite, ohne Bauschritt. `core.js` rechnet Polare, Potenzial und Strecken, `briefing.js` leitet daraus Rangfolge, Sicherheit und Hinweise je Zeitpunkt ab, `daten.js` lädt die Rasterdaten, `igc.js` wertet eigene Flüge im Browser aus.
 - `daten/raster.py` rechnet die Wetterdaten nach `web/daten/` (nicht eingecheckt), `daten/modelle.py` liest die Modelle, `daten/gebiet.py` legt das Raster fest.
 - `daten/plaetze.json`: Plätze mit eigener Rechnung am nächsten Gitterpunkt. Alle anderen werden aus dem 30-km-Raster gemittelt. Ein Platz mehr ist eine Zeile mehr, `id` nur aus Kleinbuchstaben und Ziffern.
 - `web/gelaende/` und `daten/land.txt` ändern sich nur mit dem Raster: `python3 daten/gelaende.py`.
