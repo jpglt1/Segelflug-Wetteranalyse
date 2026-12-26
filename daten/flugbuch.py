@@ -3,7 +3,7 @@ Jede Prognose ist eine eigene, schreibgeschützte Datei mit Zeitstempel und Rech
 import datetime as dt, glob, hashlib, json, os, re, threading, time
 
 HIER = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); ORDNER = os.environ.get('SEGEL_FLUGBUCH') or f'{HIER}/flugbuch'
-RECHNUNG = ['web/core.js', 'web/wettbewerb.js', 'web/briefing.js', 'web/luftraum.js', 'web/gliders.js', 'web/flugbuch.js', 'daten/modelle.py', 'daten/raster.py']
+RECHNUNG = ['web/core.js', 'web/wettbewerb.js', 'web/briefing.js', 'web/luftraum.js', 'web/gliders.js', 'web/flugbuch.js', 'web/daten.js', 'daten/modelle.py', 'daten/raster.py']
 sperre = threading.RLock()
 
 class Fehler(Exception): pass
@@ -58,7 +58,7 @@ def liste():
     for p in sorted(glob.glob(f'{ORDNER}/ergebnisse/*.json')):
         e = lies(p)
         if e: E.setdefault(e['gruppe'], {})[e['quelle']] = {**e['werte'], 'gespeichert': e['gespeichert']}
-    return {'prognosen': [{k: v for k, v in x.items() if k not in ('felder', 'schluessel', 'sweep')} for x in P], 'ergebnisse': E, 'ordner': ORDNER}
+    return {'prognosen': [{k: v for k, v in x.items() if k not in ('felder', 'schluessel', 'sweep', 'verlauf')} for x in P], 'ergebnisse': E, 'ordner': ORDNER}
 
 def antwort(weg, o=None):
     if weg == 'liste' and o is None: return liste()

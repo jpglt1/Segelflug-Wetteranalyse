@@ -1,7 +1,7 @@
 'use strict';
 /* Lädt die täglich berechneten Rasterdaten und baut daraus für einen beliebigen Platz Modellvergleich, Streckenfelder und Gelände. */
 const Daten = (() => {
-  const R = 11, N = 2 * R + 1, PT = {climb: .05, top: 20, ws: 1, gust: 1, rain: .1, cape: 20, low: 1, mid: 1, high: 1, cu: 1}; // Fenster: 11 Rasterpunkte (rund 300 km) in jede Richtung
+  const R = 11, N = 2 * R + 1, PT = {climb: .05, top: 20, ws: 1, gust: 1, rain: .1, cape: 20, low: 1, mid: 1, high: 1, cu: 1, hf: 4}; // Fenster: 11 Rasterpunkte (rund 300 km) in jede Richtung
   const bytes = t => { const b = atob(t), o = new Uint8Array(b.length); for (let i = 0; i < o.length; i++) o[i] = b.charCodeAt(i); return o; };
   // Gebiete: Europa und das Testgebiet Namibia, jedes mit eigenem Datenordner
   const GEB = [{id: 'namibia', name: 'Namibia', dir: 'daten-namibia', gel: 'gelaende-namibia', la: [-28.5, -19.1], lo: [13, 23.5]}, {id: 'europa', dir: 'daten', gel: 'gelaende'}], idx = {};
@@ -38,6 +38,20 @@ const Daten = (() => {
     }
     return {id: p.id, name: p.name, lat: p.lat, lon: p.lon, tz, days: I.days, h0, nh, generated: I.generated, models, eigen: I.eigen || [], gebiet: I.g.id, exact: !!near};
   }
+  /* Fürs Flugbuch: alle Modelle je Schenkel und Stunde (Ortszeit), gemittelt über Punkte im Abstand von rund 25 km. Höhe über Grund in m, Wolken in %, Wärmestrom in W/m².
+     null, wenn die Kacheln inzwischen zu einem anderen Lauf gehören als die geladene Prognose */
+  async function schenkel(platz, tz, pts, day, generated, von = 9, bis = 19) {
+    const g = gebiet(platz), frisch = async () => { const J = await json(`${g.dir}/index.json`); return J.generated === generated ? Object.assign(J, {g}) : null; }, I = await frisch(); if (!I) return null; const t = I.days.indexOf(day), K = {hoehe: ['top', 0], steigen: ['climb', 2], wind: ['ws', 0], regen: ['rain', 1], tief: ['low', 0], mittel: ['mid', 0], hoch: ['high', 0], waerme: ['hf', 0]}, L = []; if (t < 0) return null;
+    for (let l = 1; l < pts.length; l++) {
+      const a = pts[l - 1], b = pts[l], n = Math.max(1, Math.round(Core.dist(a, b) / 25)), Q = []; for (let k = 0; k < n; k++) { const f = (k + .5) / n, p = {lat: a[0] + (b[0] - a[0]) * f, lon: a[1] + (b[1] - a[1]) * f}; if (inside(I, p)) Q.push(await point(I, p, tz)); }
+      const M = {}; for (const m of new Set(Q.flatMap(q => Object.keys(q.models)))) for (const k in K) {
+        const z = []; for (let h = von; h <= bis; h++) { const V = Q.map(q => { const o = q.models[m], v = o?.[K[k][0]]?.[t * q.nh + h - q.h0]; return v == null ? null : k === 'hoehe' ? Math.max(0, v - o.elev) : v; }).filter(v => v != null); z.push(V.length ? +(V.reduce((s, v) => s + v, 0) / V.length).toFixed(K[k][1]) : null); }
+        if (z.some(v => v != null)) (M[m] ||= {})[k] = z;
+      }
+      L.push({punkte: Q.length, modelle: M});
+    }
+    return await frisch() ? {von, bis, eigen: I.eigen || [], schenkel: L} : null;
+  }
   async function tiles(I, dir, j0, i0) { // alle Kacheln, die das Fenster berühren
     const L = [], K = I.kachel; for (let a = Math.max(0, Math.floor(j0 / K)); a * K < Math.min(I.nla, j0 + N); a++) for (let b = Math.max(0, Math.floor(i0 / K)); b * K < Math.min(I.nlo, i0 + N); b++) L.push([a, b]);
     return (await Promise.all(L.map(async ([a, b]) => ({j: a * K, i: b * K, d: await json(`${dir}/${a}_${b}.json`, true)})))).filter(t => t.d);
@@ -73,6 +87,6 @@ const Daten = (() => {
     if (!Object.keys(a.models).length) return null; // offenes Meer
     return {point: a, fields: b, terrain: c};
   }
-  return {load, index, gebiet, offset};
+  return {load, index, gebiet, offset, schenkel};
 })();
 if (typeof module !== 'undefined') module.exports = Daten;

@@ -4,7 +4,7 @@ Aufruf: python3 daten/raster.py AUSGABE [--date JJJJ-MM-TT --days N] [--bbox la0
   s/<j>_<i>.json        Streckenfeld (ICON, ECMWF), Kachel aus 12 x 12 Punkten, 5 Tage, unter wind je Höhe (10 m, sonst hPa) u und v für die Winddrehung
   p/<j>_<i>.json        Modellvergleich (alle Modelle), Kachel aus 6 x 6 Punkten plus Überlappung, 7 Tage
   o/<id>.json           Modellvergleich genau am Flugplatz (daten/plaetze.json)
-Stunden sind UTC. Werte sind Bytes: climb 0,05 m/s, top 20 m (Namibia 30 m, siehe tope), Wind und Böen 1 km/h, rain 0,1 mm, cape 20 J/kg, Wolken low/mid/high 1 %, cu 1 = Cumulus möglich, 255 = fehlt."""
+Stunden sind UTC. Werte sind Bytes: climb 0,05 m/s, top 20 m (Namibia 30 m, siehe tope), Wind und Böen 1 km/h, rain 0,1 mm, cape 20 J/kg, Wolken low/mid/high 1 %, cu 1 = Cumulus möglich, hf 4 W/m² (Wärmestrom vom Boden, nur fürs Flugbuch, bei Modellen außerhalb von eigen aus ICON übertragen), 255 = fehlt."""
 import argparse, datetime as dt, json, os, sys, time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import multiprocessing as mp
@@ -14,14 +14,14 @@ import modelle
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 H0, NH, TAGE, FTAGE = 4, 18, 7, 5       # 4 bis 21 Uhr UTC
-SKALA = dict(climb=20, top=1 / G['tope'], ws=1, gust=1, rain=10, cape=.05, low=1, mid=1, high=1, cu=1)
-QUELLE = dict(climb='climb', top='top', ws='bl', gust='g10', rain='rain', cape='cape', low='low', mid='mid', high='high', cu='cu')
+SKALA = dict(climb=20, top=1 / G['tope'], ws=1, gust=1, rain=10, cape=.05, low=1, mid=1, high=1, cu=1, hf=.25)
+QUELLE = dict(climb='climb', top='top', ws='bl', gust='g10', rain='rain', cape='cape', low='low', mid='mid', high='high', cu='cu', hf='hfx')
 
 def rechne(a):
     mid, la, lo, t0, t1, archiv, ratio = a
     t = time.time(); r = modelle.compute(mid, la, lo, t0, t1, archiv, ratio)
     print(mid, 'fertig' if r else 'nicht verfügbar', round(time.time() - t), 's', flush=True)
-    return r and {k: r[k] for k in ('climb', 'top', 'u', 'v', 'wind', 'bl', 'g10', 'rain', 'cape', 'low', 'mid', 'high', 'cu', 'zs', 'ratio', 'init', 'eigen')}
+    return r and {k: r[k] for k in ('climb', 'top', 'u', 'v', 'wind', 'bl', 'g10', 'rain', 'cape', 'low', 'mid', 'high', 'cu', 'hfx', 'zs', 'ratio', 'init', 'eigen')}
 
 def sicher(a, versuche=3):
     """Jedes Modell in einem eigenen Prozess: Die Lesebibliothek ist im Test einmal abgestürzt, das darf nur diesen Versuch kosten."""

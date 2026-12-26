@@ -58,6 +58,7 @@ Tempo im Hochgebirge: Ab 1.200 m Relief im Umkreis von rund 15 km gilt von März
 - Für die Auswertung zählt je Aufgabe oder Platz und Tag die letzte Fassung vor der Abflugzeit.
 - Ergebnisse liegen getrennt: Wertung von SoaringSpot (nur Median, Anzahl im Ziel und die eigene Zeile), IGC-Datei oder Eingabe. Jede geänderte Fassung bleibt erhalten.
 - Kennwerte: Mittel entlang der Strecke von 13 bis 17 Uhr Ortszeit, Wolken nur am Platz.
+- `verlauf`: je Schenkel, Modell und Stunde (9 bis 19 Uhr Ortszeit) Thermikhöhe über Grund, Steigen, Wind, Regen und Wolken tief, mittel, hoch. Der Wärmestrom (`waerme`) kommt erst mit dem nächsten Lauf dazu, vorher schrieb `raster.py` ihn nicht mit. `eigen` nennt die Modelle mit eigenem Wärmestrom, bei den übrigen ist er aus ICON übertragen.
 
 ## Wettbewerbstag und SoaringSpot
 
