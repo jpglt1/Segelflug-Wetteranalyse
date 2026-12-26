@@ -4,6 +4,7 @@
 const Wettbewerb = (() => {
   const C = typeof Core !== 'undefined' ? Core : require('./core.js'), G = 180 / Math.PI, FT = .3048;
   const PUFFER = 5 / 60;   // h über der Mindestzeit, damit eine etwas zu schnelle Rechnung nicht zu früh ins Ziel führt
+  const VORTEIL = .03;     // so viel schneller muss eine ungleiche Nutzung der Sektoren in beiden Modellen sein
   const GUT = .97;         // Abflugzeiten bis 3 % unter dem besten Schnitt gelten als gleich gut
   const num = v => { if (v == null || v === '') return null; const n = +v; return Number.isFinite(n) ? n : null; }, pos = v => { const n = num(v); return n > 0 ? n : null; }, ja = v => v === true || v === 'true';
   const uhrz = s => { const m = /T(\d\d):(\d\d)/.exec(s || ''); return m ? +m[1] + m[2] / 60 : null; };
@@ -65,7 +66,9 @@ const Wettbewerb = (() => {
     if (T.aus.length) o.push({n: 'Für diese Aufgabe ausgenommene Lufträume', w: [{t: T.aus.join(', '), q: 'daten'}]});
     return o;
   }
-  const starthoehe = T => T.warn.startH || text(T).find(q => q.k === 'startH' && q.ref === 'msl')?.v || null;
+  function starthoehe(T, platz) { // kleinste genannte Abflughöhe über NN; ohne Bezug gilt sie als über NN, das ist der kleinere Wert
+    const L = [...(T.warn.startH ? [{v: T.warn.startH, q: 'daten', ref: 'msl'}] : []), ...text(T).filter(q => q.k === 'startH').map(q => ({v: q.v + (q.ref === 'agl' ? platz : 0), q: 'text', ref: q.ref}))]; return L.sort((a, b) => a.v - b.v)[0] || null;
+  }
   function zielhoehe(T) { // {v, ref, q}: ref null, wenn der Text den Bezug nicht nennt
     const L = text(T).filter(q => q.k === 'zielH'); if (T.warn.zielMin) { const h = Math.max(...L.filter(q => q.ref !== 'agl').map(q => q.v), 0); return h > T.warn.zielMin + 5 ? {v: Math.round(h), ref: 'msl', q: 'streit'} : {v: Math.round(T.warn.zielMin), ref: 'msl', q: 'daten'}; } return L.length ? {v: Math.round(L[0].v), ref: L[0].ref, q: 'text', mehr: L.length > 1} : null;
   }
@@ -105,23 +108,32 @@ const Wettbewerb = (() => {
       const weg = (q, v, n) => C.dist(v, q) + C.dist(q, n); return {L, weg};
     });
   }
-  function lage(R, F, s) { // Wendepunkte bei Reglerstellung s
+  function lage(R, F, s, plus, quer) { // Wendepunkte bei Reglerstellung s; plus: je Sektor tiefer oder flacher, quer: seitlich versetzt in Anteilen des Radius
     const pts = R.map(LL), P = F.P ||= [0, 1].map(e => { const q = R.map(LL); for (let n = 0; n < 4; n++) F.forEach((f, i) => { if (!f) return; let b = null, bw = 0; for (const x of f.L) { const w = f.weg(x, q[i - 1], q[i + 1]); if (b == null || (e ? w > bw + 1e-6 : w < bw - 1e-6)) { b = x; bw = w; } } q[i] = b; }); return q; });
-    F.forEach((f, i) => { if (!f) return; const a = P[0][i], b = P[1][i], z = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s]; let n = null, nw = 1e9; for (const x of f.L) { const w = C.dist(x, z); if (w < nw) { nw = w; n = x; } } const r = R[i], abst = C.dist(LL(r), z) * 1000; pts[i] = drin(r, mitte(R, i), abst, kurs(LL(r), z)) ? z : n; }); return pts;
+    F.forEach((f, i) => { if (!f) return; const a = P[0][i], b = P[1][i], e = Math.min(1, Math.max(0, s + (plus?.[i] || 0))); let z = [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e]; if (quer?.[i]) z = C.move(z, mitte(R, i) + 90, quer[i] * R[i].r1 / 1000); let n = null, nw = 1e9; for (const x of f.L) { const w = C.dist(x, z); if (w < nw) { nw = w; n = x; } } const r = R[i], abst = C.dist(LL(r), z) * 1000; pts[i] = drin(r, mitte(R, i), abst, kurs(LL(r), z)) ? z : n; }); return pts;
   }
   const laenge = p => p.slice(1).reduce((s, q, i) => s + C.dist(p[i], q), 0);
   function aat(Fs, d, R, set, offen, bis, dauer) {
-    const F = felder(R), N = 12, t = dauer / 3600, soll = t + PUFFER, S = [], V = []; for (let k = 0; k <= N; k++) { const pts = lage(R, F, k / N); S.push({s: k / N, pts, km: laenge(pts), sw: sweep(Fs, d, pts, set, offen)}); }
-    const o = {min: S[0].km, max: S[N].km, t, soll}; let best = null;
-    S[0].sw.forEach((_, z) => {
-      const je = Fs.map((_, m) => { let k = -1; for (let i = 0; i <= N; i++) { const r = S[i].sw[z].r[m]; if (r.ok && r.t <= bis && r.dur <= soll) k = i; } const r0 = S[0].sw[z].r[m];
-        if (k < 0) return r0.ok && r0.t <= bis ? {s: 0, art: 'lang', km: S[0].km, v: S[0].km / r0.dur} : null; const a = S[k].sw[z].r[m]; if (k === N) return {s: 1, art: a.dur < t ? 'kurz' : 'passt', km: S[N].km, v: S[N].km / Math.max(t, a.dur)};
-        const b = S[k + 1].sw[z].r[m], f = b.ok && b.t <= bis && b.dur > a.dur ? Math.min(1, (soll - a.dur) / (b.dur - a.dur)) : 0, km = S[k].km + f * (S[k + 1].km - S[k].km), dur = a.dur + f * ((b.dur || a.dur) - a.dur); return {s: S[k].s + f / N, art: dur < t ? 'ende' : 'passt', km, v: km / Math.max(t, dur)}; });
-      if (je.some(x => !x)) return; const v = Math.min(...je.map(x => x.v)); V.push([z, v]); if (!best || v > best.v + .05) best = {v, z, t0: S[0].sw[z].t0, je};
-    });
-    if (!best) return {...o, geht: false, pts: S[0].pts, sw: S[0].sw}; const M = new Map(V), gut = z => M.get(z) >= GUT * best.v; let a = best.z, e = best.z; while (gut(a - 1)) a--; while (gut(e + 1)) e++;
-    const s = Math.min(...best.je.map(x => x.s)), pts = lage(R, F, s);
-    return {...o, geht: true, je: best.je, t0: best.t0, von: S[0].sw[a].t0, bis: S[0].sw[e].t0, s, pts, km: laenge(pts), x: {t0: best.t0, r: Fs.map(f => C.fly(f, d, pts, best.t0, set, true))}, tiefe: R.map((p, i) => F[i] && {i, km: C.dist(LL(p), pts[i]), kurs: kurs(LL(p), pts[i])})};
+    const F = felder(R), N = 12, t = dauer / 3600, soll = t + PUFFER, zeiten = []; for (let z = Math.max(9, offen ?? 9), k = 0; z <= 17; z = Math.ceil(z * 4 + .01) / 4) zeiten[k++] = z;
+    const loese = (plus, quer, Z) => { // beste Abflugzeit für eine Art, die Sektoren zu nutzen
+      const S = []; let best = null; const V = []; for (let k = 0; k <= N; k++) { const pts = lage(R, F, k / N, plus, quer); S.push({pts, km: laenge(pts), sw: Z.map(t0 => ({t0, r: Fs.map(f => C.fly(f, d, pts, t0, set, false))}))}); }
+      Z.forEach((t0, z) => {
+        const je = Fs.map((_, m) => { let k = -1; for (let i = 0; i <= N; i++) { const r = S[i].sw[z].r[m]; if (r.ok && r.t <= bis && r.dur <= soll && (k < 0 || S[i].km >= S[k].km)) k = i; } const r0 = S[0].sw[z].r[m];
+          if (k < 0) return r0.ok && r0.t <= bis ? {s: 0, art: 'lang', km: S[0].km, v: S[0].km / r0.dur} : null; const a = S[k].sw[z].r[m]; if (k === N) return {s: 1, art: a.dur < t ? 'kurz' : 'passt', km: S[N].km, v: S[N].km / Math.max(t, a.dur)};
+          const b = S[k + 1].sw[z].r[m], f = b.ok && b.t <= bis && b.dur > a.dur ? Math.min(1, (soll - a.dur) / (b.dur - a.dur)) : 0, km = S[k].km + f * (S[k + 1].km - S[k].km), dur = a.dur + f * ((b.dur || a.dur) - a.dur); return {s: (k + f) / N, art: dur < t ? 'ende' : 'passt', km, v: km / Math.max(t, dur)}; });
+        if (je.some(x => !x)) return; const v = Math.min(...je.map(x => x.v)); V[z] = v; if (!best || v > best.v + .05) best = {v, z, t0, je};
+      });
+      if (!best) return {S, best}; const s = Math.min(...best.je.map(x => x.s)), pts = lage(R, F, s, plus, quer), x = {t0: best.t0, r: Fs.map(f => C.fly(f, d, pts, best.t0, set, true))}, km = laenge(pts);
+      return {S, V, best, pts, km, x, plus, quer, v: x.r.map(r => r.ok && r.t <= bis ? km / Math.max(t, r.dur) : 0)}; // v: am vorgeschlagenen Weg selbst geflogen, je Modell
+    };
+    const G0 = loese(null, null, zeiten), o = {min: G0.S[0].km, max: G0.S[N].km, t, soll}; if (!G0.best) return {...o, geht: false, pts: G0.S[0].pts, sw: sweep(Fs, d, G0.S[0].pts, set, offen)};
+    // Varianten: einen Sektor tiefer oder flacher als die anderen, oder seitlich versetzt. Nur Abflüge bis 30 Minuten um den besten
+    const nah = zeiten.filter(z => Math.abs(z - G0.best.t0) <= .51), I = F.map((f, i) => f ? i : -1).filter(i => i >= 0).slice(0, 5), L = []; let W = null;
+    for (const i of I) { if (I.length > 1) for (const e of [-.5, .5]) L.push({i, art: e > 0 ? 'tiefer' : 'flacher', plus: {[i]: e}}); for (const e of [-.5, .5]) L.push({i, art: 'seitlich', quer: {[i]: e}}); }
+    for (const q of L) { const g = loese(q.plus, q.quer, nah); if (!g.best || !g.v.every(Boolean)) continue; const plus = Math.min(...g.v) / Math.min(...G0.v) - 1, alle = g.v.every((v, m) => v >= G0.v[m]); if (!W || (alle && !W.alle) || alle === W.alle && plus > W.plus) W = {...g, i: q.i, art: q.art, plus, alle}; }
+    const nimm = !!W && G0.v.every(Boolean) && W.alle && W.plus >= VORTEIL, g = nimm ? W : G0; let a = G0.best.z, e = a; const gut = z => G0.V[z] >= GUT * G0.best.v; while (gut(a - 1)) a--; while (gut(e + 1)) e++; let za = zeiten[a], ze = zeiten[e];
+    if (nimm) { a = e = g.best.z; const ok = z => g.V[z] >= GUT * g.best.v; while (ok(a - 1)) a--; while (ok(e + 1)) e++; za = nah[a]; ze = nah[e]; }
+    return {...o, geht: true, je: g.best.je, t0: g.best.t0, von: za, bis: ze, pts: g.pts, km: g.km, x: g.x, varianten: L.length, variante: nimm ? {i: W.i, art: W.art} : null, vorteil: W ? {plus: W.plus, alle: W.alle, i: W.i, art: W.art, kmh: Math.min(...W.v) - Math.min(...G0.v)} : null, tiefe: R.map((p, i) => F[i] && {i, km: C.dist(LL(p), g.pts[i]), kurs: kurs(LL(p), g.pts[i])})};
   }
 
   /* Endanflug rückwärts vom Ziel: Polare des Flugzeugs, Fahrt nach MacCready mc, Wind des Modells, ohne Auf- und Abwinde.

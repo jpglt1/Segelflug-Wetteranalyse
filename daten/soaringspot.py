@@ -21,9 +21,11 @@ def schluessel():
 
 def curl(url, k):                             # Kopfzeile über die Standardeingabe, damit der Schlüssel nicht in der Prozessliste steht
     r = subprocess.run(['curl', '-sS', '-m', '25', '--proto', '=https', '--max-filesize', '8000000', '-A', 'segelflug-wetterfenster/1.0', '-H', 'Accept: application/hal+json, application/xml', '-w', '\n%{http_code}', '-K', '-', url],
-                       input=f'header = "Authorization: Bearer {k}"\n', capture_output=True, text=True, encoding='utf-8', errors='replace')
+                       input=f'header = "Authorization: Bearer {k}"\n'.encode(), capture_output=True)
     if r.returncode: raise Fehler('offline')
-    t, _, code = r.stdout.rpartition('\n'); return int(code), t
+    t, _, code = r.stdout.rpartition(b'\n')
+    try: return int(code), t.decode('utf-8-sig')
+    except UnicodeDecodeError: return int(code), t.decode('cp1252', 'replace')  # ältere Luftraumdateien
 
 def hole(pfad):
     """(Text oder None bei 404, Abrufzeit). Fehler werden nicht gespeichert."""
@@ -42,7 +44,7 @@ def js(pfad):
     except ValueError: raise Fehler('dienst')
 
 def antwort(weg, q):
-    """weg: wettbewerbe, klasse oder aufgabe. Aus dem Browser kommen nur ein Suchtext oder eine Zahl, nie eine Adresse."""
+    """weg: wettbewerbe, klasse, aufgabe, dateien (Lufträume eines Wettbewerbs) oder luftraum (Inhalt einer OpenAir-Datei). Aus dem Browser kommen nur ein Suchtext oder eine Zahl, nie eine Adresse."""
     if weg == 'wettbewerbe':
         s = re.sub(r'[%_\\\x00-\x1f]', ' ', q.get('q', '')).strip()[:60]
         d, wann = js('contests?' + urllib.parse.urlencode({'name': '%' + re.sub(r'\s+', '%', s) + '%', 'limit': 30}) if s else '')
@@ -55,4 +57,10 @@ def antwort(weg, q):
     if weg == 'aufgabe':                      # Anmerkungen stehen nur in der einzelnen Aufgabe, Höhengrenzen und Änderungen nur in der XML-Datei
         d, wann = js(f'tasks/{q["id"]}'); xml, w2 = hole(f'tasks/{q["id"]}/download')
         return {'stand': min(wann, w2), 'aufgabe': d, 'xml': xml}
+    if weg == 'dateien':
+        d, wann = js(f'contests/{q["id"]}/downloads')
+        L = ((d or {}).get('_embedded') or {}).get(REL + 'downloads') or []
+        return {'stand': wann, 'dateien': [{k: x.get(k) for k in ('id', 'name', 'format', 'updated_at', 'active')} for x in L if str(x.get('format', '')).startswith('airspace/')]}
+    if weg == 'luftraum':
+        t, wann = hole(f'contests/{q["id"]}/download'); return {'stand': wann, 'text': t}
     raise Fehler('anfrage')

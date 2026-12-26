@@ -39,12 +39,13 @@ Abgefragt wird je Adresse höchstens einmal pro Minute, bei offener Seite alle f
 
 Getroffene Annahmen, alle leicht änderbar:
 - Abflug alle 15 Minuten ab der Abflugöffnung. Zeiten bis 3 % unter dem besten Schnitt gelten als gleich gut (`GUT` in `web/wettbewerb.js`). Es zählt das vorsichtigere Modell.
-- Sektorenaufgabe: Ziel sind fünf Minuten über der Mindestzeit (`PUFFER`), alle Sektoren werden gleichmäßig genutzt.
+- Sektorenaufgabe: Ziel sind fünf Minuten über der Mindestzeit (`PUFFER`). Verglichen werden Varianten, in denen ein Sektor tiefer, flacher oder seitlich versetzt genutzt wird. Ab 3 % Vorteil (`VORTEIL`), wenn kein Modell langsamer wird, gilt die schnellste, sonst werden alle Sektoren gleichmäßig genutzt.
 - Endanflug: Polare, MacCready aus dem Steigen am Ende, Wind des langsameren Modells. „Vorsichtig“ heißt 70 % der Gleitzahl.
 - Zielhöhe: Aufgabendaten vor Text. Nennt der Text mehr, gilt der größere Wert. Ohne Bezug gilt sie über Platz, ohne Angabe 200 m über Platz.
-- Der Flug beginnt in der gerechneten Arbeitshöhe, auch wenn die erlaubte Abflughöhe darunter liegt. Der Höhenunterschied zwischen Abflug und Ziel wird nicht gutgeschrieben.
+- Der Flug beginnt in der kleineren aus Arbeitshöhe und erlaubter Abflughöhe, das Steigen auf Arbeitshöhe kostet Zeit. Nennen Daten und Text verschiedene Grenzen, gilt die kleinere. Ohne Bezug gilt sie über NN. Der Höhenunterschied zwischen Abflug und Ziel wird nicht gutgeschrieben.
 - Prognosen ab 36 Stunden Alter liefern keine Abflugzeit mehr.
-- Renntage werden von Punktmitte zu Punktmitte gerechnet. Die ausgenommenen Lufträume und die Luftraumdatei des Wettbewerbs fließen nicht in die Rechnung ein.
+- Renntage werden von Punktmitte zu Punktmitte gerechnet.
+- Luftraum: Es gilt allein die OpenAir-Datei des Wettbewerbs (von SoaringSpot oder von Hand geladen), ohne die für die Aufgabe ausgenommenen Lufträume. CUB-Dateien liest die App nicht. Fehlt eine lesbare Datei, rechnet sie mit openAIP und warnt.
 
 ## Datenschutz
 IGC-Dateien und Einstellungen bleiben im Browser. Keine Flugdaten, Schlüssel oder persönlichen Angaben einchecken. Auch die Landewiesen nicht: Die Weitergabe ist nicht geklärt.

@@ -131,6 +131,7 @@ const Core = (() => {
         }
         if (good) { v = P.v(w[0]); if (w[0] < minC) { minC = w[0]; minAt = done; } } else v = P.vg;
         if (g0) { const m = alt - g0.need; if (m < 0) return end(g0.why); if (m < gap && g0.need > 800) { gap = m; gapAt = done; gapWhy = g0.why; } }
+        if (set.startH != null && !done && good && alt > set.startH) t += (alt - set.startH) / P.net(w[0]) / 3600; // Abflug unter der Arbeitshöhe: das Steigen dorthin kostet Zeit
         const al = w[2] * ex + w[3] * ey, cr = w[2] * ey - w[3] * ex, g = al + Math.sqrt(Math.max(0, v * v - cr * cr));
         if (g < 15) return end('zu starker Gegenwind');
         t += ds / g; done += ds; if (set.free && t - t0 > set.maxh) return end('längste Flugzeit');
