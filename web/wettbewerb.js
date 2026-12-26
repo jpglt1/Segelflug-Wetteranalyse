@@ -4,7 +4,7 @@
 const Wettbewerb = (() => {
   const C = typeof Core !== 'undefined' ? Core : require('./core.js'), G = 180 / Math.PI, FT = .3048;
   const PUFFER = 5 / 60;   // h über der Mindestzeit, damit eine etwas zu schnelle Rechnung nicht zu früh ins Ziel führt
-  const ZAEH = 1.2, UMWEG = 2; // ab 20 % mehr Zeit je Kilometer gilt eine Stelle als schwierig, ab 2 Minuten Gewinn in jedem Modell lohnt ein Umweg
+  const REIH = 35, ZAEH = 1.2, UMWEG = 2; // ab 20 % mehr Zeit je Kilometer gilt eine Stelle als schwierig, ab 2 Minuten Gewinn in jedem Modell lohnt ein Umweg
   const VORTEIL = .03;     // so viel schneller muss eine ungleiche Nutzung der Sektoren in beiden Modellen sein
   const GUT = .97;         // Abflugzeiten bis 3 % unter dem besten Schnitt gelten als gleich gut
   const num = v => { if (v == null || v === '') return null; const n = +v; return Number.isFinite(n) ? n : null; }, pos = v => { const n = num(v); return n > 0 ? n : null; }, ja = v => v === true || v === 'true';
@@ -152,6 +152,14 @@ const Wettbewerb = (() => {
     for (const o of L) { o.min = Math.max(...o.je.map(q => q.min)); o.gleit = Math.max(...o.je.map(q => q.gleit)); o.modelle = new Set(o.je.map(q => q.m)).size; o.leg = Math.max(1, ecken.findIndex(e => e > (o.a + o.b) / 2)); }
     return L.filter(o => o.min >= 1 || o.gleit).sort((x, y) => y.gleit - x.gleit || y.min - x.min).slice(0, 4).sort((x, y) => x.a - y.a);
   }
+  /* Reihungen bei viel Wind und flacher Thermik: Wind in km/h ab 35 mal Thermikhöhe in km (Magazin segelfliegen 4-2022, S. 28).
+     Näherung mit dem Mittelwind, Drehung mit der Höhe und Inversion fehlen. Gibt [Windstärke, Zugrichtung in Grad] oder null */
+  function reihung(w) { if (!w || !(w[0] > 0)) return null; const h = (w[1] - w[4]) / 1000, s = Math.hypot(w[2], w[3]); return h >= .5 && s >= REIH * h ? [s, (Math.atan2(w[2], w[3]) * 180 / Math.PI + 360) % 360] : null; }
+  function reihungen(Fs, d, rs, pts) {
+    const ecken = pts.reduce((o, p, i) => (i && o.push(o.at(-1) + C.dist(pts[i - 1], p)), o), [0]), L = [];
+    rs.forEach((r, m) => { let c = null, vor = 0; for (const q of r.log) { const x = reihung(C.at(Fs[m], d, q[1], q[6], q[7])), leg = Math.max(1, ecken.findIndex(e => e > (vor + q[0]) / 2)); if (!x) c = null; else { if (!c || c.leg !== leg) L.push(c = {m, leg, a: vor, n: 0, s: 0, x: 0, y: 0}); c.b = q[0]; c.n++; c.s += x[0]; c.x += Math.sin(x[1] * Math.PI / 180); c.y += Math.cos(x[1] * Math.PI / 180); } vor = q[0]; } });
+    return L.map(q => { const zug = (Math.atan2(q.x, q.y) * 180 / Math.PI + 360) % 360, k = kurs(pts[q.leg - 1], pts[q.leg]), w = Math.abs((zug - k + 90 + 360) % 180 - 90); return {m: q.m, leg: q.leg, a: q.a, b: q.b, s: q.s / q.n, zug, winkel: w}; }).filter(q => q.b - q.a >= 14);
+  }
   /* Umwege: je Schenkel ein zusätzlicher Punkt bei 30, 50 oder 70 % des Wegs, bis 30 km seitlich. Es gilt der Gewinn im ungünstigeren Modell */
   function umwege(Fs, d, pts, t0, set) {
     const dauer = p => Fs.map(F => { const r = C.fly(F, d, p, t0, set); return r.ok ? r.dur * 60 : null; }), B = dauer(pts); if (B.some(x => x == null)) return null; const L = [];
@@ -187,6 +195,6 @@ const Wettbewerb = (() => {
     if (a.a !== b.a) o.push('Andere ausgenommene Lufträume.'); if (a.t !== b.t) o.push('Andere Startoptionen.'); if (a.n !== b.n) o.push('Die Anmerkungen haben sich geändert.'); if (!o.length && a.v !== b.v) o.push('Neue Version, die hier gezeigten Angaben sind gleich geblieben.'); return o;
   }
   const heute = tz => { try { return new Date().toLocaleDateString('sv-SE', {timeZone: tz}); } catch { return new Date().toLocaleDateString('sv-SE'); } };
-  return {lies, text, vorgaben, zielhoehe, starthoehe, mitte, umriss, form, sweep, abflug, aat, schwer, umwege, endanflug, merk, unterschied, laenge, kurs, heute, spaet, sc, LL, GUT, PUFFER};
+  return {lies, text, vorgaben, zielhoehe, starthoehe, mitte, umriss, form, sweep, abflug, aat, schwer, umwege, reihung, reihungen, endanflug, merk, unterschied, laenge, kurs, heute, spaet, sc, LL, GUT, PUFFER};
 })();
 if (typeof module !== 'undefined') module.exports = Wettbewerb;

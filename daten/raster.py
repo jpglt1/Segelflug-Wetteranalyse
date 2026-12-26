@@ -1,7 +1,7 @@
 """Rechnet alle Modelle auf dem gemeinsamen Raster und schreibt die Dateien für die Webseite.
 Aufruf: python3 daten/raster.py AUSGABE [--date JJJJ-MM-TT --days N] [--bbox la0,la1,lo0,lo1]
   index.json            Raster, Zeiten, Modellläufe, genau gerechnete Plätze
-  s/<j>_<i>.json        Streckenfeld (ICON, ECMWF), Kachel aus 12 x 12 Punkten, 5 Tage
+  s/<j>_<i>.json        Streckenfeld (ICON, ECMWF), Kachel aus 12 x 12 Punkten, 5 Tage, unter wind je Höhe (10 m, sonst hPa) u und v für die Winddrehung
   p/<j>_<i>.json        Modellvergleich (alle Modelle), Kachel aus 6 x 6 Punkten plus Überlappung, 7 Tage
   o/<id>.json           Modellvergleich genau am Flugplatz (daten/plaetze.json)
 Stunden sind UTC. Werte sind Bytes: climb 0,05 m/s, top 20 m (Namibia 30 m, siehe tope), Wind und Böen 1 km/h, rain 0,1 mm, cape 20 J/kg, Wolken low/mid/high 1 %, cu 1 = Cumulus möglich, 255 = fehlt."""
@@ -21,7 +21,7 @@ def rechne(a):
     mid, la, lo, t0, t1, archiv, ratio = a
     t = time.time(); r = modelle.compute(mid, la, lo, t0, t1, archiv, ratio)
     print(mid, 'fertig' if r else 'nicht verfügbar', round(time.time() - t), 's', flush=True)
-    return r and {k: r[k] for k in ('climb', 'top', 'u', 'v', 'bl', 'g10', 'rain', 'cape', 'low', 'mid', 'high', 'cu', 'zs', 'ratio', 'init', 'eigen')}
+    return r and {k: r[k] for k in ('climb', 'top', 'u', 'v', 'wind', 'bl', 'g10', 'rain', 'cape', 'low', 'mid', 'high', 'cu', 'zs', 'ratio', 'init', 'eigen')}
 
 def sicher(a, versuche=3):
     """Jedes Modell in einem eigenen Prozess: Die Lesebibliothek ist im Test einmal abgestürzt, das darf nur diesen Versuch kosten."""
@@ -75,13 +75,14 @@ def main():
     for m in (icon, 'ecmwf'):
         r, tt = res[m], rows[:fd * NH]; ok = np.isfinite(r['climb']) & np.isfinite(r['top'])
         q = {k: np.where(ok, r[k], np.nan) for k in ('climb', 'top', 'u', 'v')}
-        zs = np.zeros(NLA * NLO); zs[P] = np.nan_to_num(r['zs'][:n]); F[m] = {k: voll(q[k], 0, tt) for k in q}; F[m]['zs'] = zs.reshape(NLA, NLO)
+        zs = np.zeros(NLA * NLO); zs[P] = np.nan_to_num(r['zs'][:n]); F[m] = {k: voll(q[k], 0, tt) for k in q}; F[m]['zs'] = zs.reshape(NLA, NLO); F[m]['wind'] = {h: [voll(np.where(ok, w, np.nan), 0, tt) for w in uv] for h, uv in r['wind'].items()}
     for j in range(0, NLA, KACHEL):
         for i in range(0, NLO, KACHEL):
             s = np.s_[j:j + KACHEL, i:i + KACHEL]
             if not land[s].any(): continue
             dump({m: dict(zs=[int(round(z / 10)) * 10 for z in f['zs'][s].ravel()], climb=modelle.b64(f['climb'][:, *s], 20), top=modelle.b64(f['top'][:, *s], SKALA['top']),
-                          u=modelle.b64(f['u'][:, *s], 1, 127), v=modelle.b64(f['v'][:, *s], 1, 127)) for m, f in F.items()}, f's/{j // KACHEL}_{i // KACHEL}')
+                          u=modelle.b64(f['u'][:, *s], 1, 127), v=modelle.b64(f['v'][:, *s], 1, 127),
+                          wind={h: [modelle.b64(w[:, *s], 1, 127) for w in uv] for h, uv in f['wind'].items()}) for m, f in F.items()}, f's/{j // KACHEL}_{i // KACHEL}')
 
     V = {m: {k: voll(r[QUELLE[k]], np.nan, rows) for k in SKALA} for m, r in res.items()}
     Z = {m: voll(np.repeat(r['zs'][:, None], 1, 1), np.nan, [0])[0] for m, r in res.items()}

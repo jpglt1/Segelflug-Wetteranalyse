@@ -172,6 +172,7 @@ def compute(mid, lats, lons, t0, t1, archive, ratio=None):
         if 'sensible_heat_flux' in d: h = np.where(np.isfinite(d['sensible_heat_flux']), d['sensible_heat_flux'], h)     # GFS und AROME: eigener Wert, nach oben positiv
     use, cu, zi, ws = thermals(d, zs, lev, h)
     u = np.mean([d[f'wind_u_component_{l}hPa'] for l in wl], 0) * 3.6; v = np.mean([d[f'wind_v_component_{l}hPa'] for l in wl], 0) * 3.6
+    wind = {str(h): (d[f'wind_u_component_{e}'] * 3.6, d[f'wind_v_component_{e}'] * 3.6) for h, e in [(10, '10m')] + [(l, f'{l}hPa') for l in wl]}  # einzeln für die Drehung mit der Höhe
     bl = np.hypot(u, v); rain = d['precipitation']
     f = np.clip(1 - (bl - 30) / 40, .3, 1) * np.where(rain >= .5, 0, np.where(rain >= .1, .5, 1))
     climb = np.maximum(ws * f - SINK, 0); climb = np.where(np.isfinite(ws + f), climb, np.nan)
@@ -180,7 +181,7 @@ def compute(mid, lats, lons, t0, t1, archive, ratio=None):
         bad = hrs > init / 3600 + hor
         for x in (climb, use): x[:, bad] = np.nan
     zs = np.where(np.isfinite(zs), zs, 0)
-    return dict(wstar=ws, zs=zs, climb=climb, top=use, cu=cu, u=u, v=v, bl=bl, wd=(np.degrees(np.arctan2(-u, -v)) % 360), g10=d['wind_gusts_10m'] * 3.6,
+    return dict(wstar=ws, zs=zs, climb=climb, top=use, cu=cu, u=u, v=v, bl=bl, wind=wind, wd=(np.degrees(np.arctan2(-u, -v)) % 360), g10=d['wind_gusts_10m'] * 3.6,
                 w10=np.hypot(d['wind_u_component_10m'], d['wind_v_component_10m']) * 3.6, low=d['cloud_cover_low'], mid=d['cloud_cover_mid'], high=d['cloud_cover_high'], rain=rain, cape=d['cape'], t2=d['temperature_2m'],
                 ratio=own if is_icon else None, init=init, hfx=h, eigen=is_icon or ('sensible_heat_flux' in d and float(np.isfinite(d['sensible_heat_flux']).mean()) > .3))
 def b64(a, scale=1, off=0, null=True):
