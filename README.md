@@ -30,7 +30,11 @@ Bis die App fertig ist, läuft sie nur auf dem eigenen Rechner. GitHub ist der S
 
 Vergangene Tage: `.venv/bin/python daten/raster.py web/daten --date 2026-07-11 --days 5`
 
+Vergangener Wettbewerbstag aus dem Prognosestand vom Morgen: `.venv/bin/python daten/rueckblick.py web/rueckblick-klix-2026-04-27.json 2026-04-27 51.2739 14.5064 Klix --box 50.3,53.7,12.3,17.1` und Eintrag in `DEMOS` (`web/app.js`). Quelle ist die Single Runs API von Open-Meteo (Läufe ab April 2026). Sie führt weniger Druckflächen als der tägliche Betrieb, die Thermikhöhe von ICON weicht dadurch meist um weniger als 200 m ab, abends auch mehr.
+
 ## Wettbewerbstag und SoaringSpot
+
+Die Abflugöffnung lässt sich von Hand ändern, denn sie wird oft erst über Funk angesagt oder falsch eingetragen. Die Suche nach einem Namen kann bei SoaringSpot über eine Minute dauern, geöffnete Wettbewerbe bleiben deshalb in der Liste.
 Der Tab nutzt die [offizielle Schnittstelle](http://download.naviter.com/soaringspot/api/public-api-key.html) mit einem persönlichen Schlüssel, nur lesend. Der Schlüssel liegt im Schlüsselbund von macOS, nie im Projektordner:
 
 `security add-generic-password -U -a "$USER" -s segelflug-soaringspot -w` (fragt zweimal verdeckt nach dem Schlüssel)
