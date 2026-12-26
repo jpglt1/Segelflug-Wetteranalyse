@@ -65,10 +65,10 @@ def main():
         print(m, 'Steigen', models[m]['climb'], 'Höhe', models[m]['top'], flush=True)
         if feld:
             def voll(k):
-                g = np.full((13, n * n), np.nan); g[:, P] = r[k][1:, 1:14].T; return g
+                g = np.full((13, n * n), np.nan); g[:, P] = (r[k] if isinstance(k, str) else k)[1:, 1:14].T; return g
             zs = np.zeros(n * n); zs[P] = r['zs'][1:]
             fields.append(dict(kopf, h0=8, nh=13, model=m, init=init, n=n, lats=[round(float(x), 4) for x in las], lons=[round(float(x), 4) for x in los], zs=[int(round(x / 10) * 10) for x in zs],
-                               climb=modelle.b64(voll('climb'), 20), top=modelle.b64(voll('top'), .05), u=modelle.b64(voll('u'), 1, 127), v=modelle.b64(voll('v'), 1, 127)))
+                               climb=modelle.b64(voll('climb'), 20), top=modelle.b64(voll('top'), .05), u=modelle.b64(voll('u'), 1, 127), v=modelle.b64(voll('v'), 1, 127), wind={h: [modelle.b64(voll(w), 1, 127) for w in uv] for h, uv in r['wind'].items()}))
     k = dict(la0=float(las[0]), la1=float(las[-1]), lo0=float(los[0]), lo1=float(los[-1])); hi, mi, ti = modelle.terrain(k['la0'], k['la1'], k['lo0'], k['lo1'], 200, 200)
     t8 = lambda x: modelle.b64(x, null=False); json.dump(dict(point=dict(kopf, h0=7, nh=15, models=models, eigen=eigen), fields=fields, terrain=dict(n=200, **k, hi=t8(hi), mid=t8(mi), lo=t8(ti))), open(a.out, 'w'), separators=(',', ':'))
 if __name__ == '__main__': main()

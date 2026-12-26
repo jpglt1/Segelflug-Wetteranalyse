@@ -38,6 +38,16 @@ Reihungen: Die Windregel (Mittelwind in km/h ab 35 mal Thermikhöhe in km) hat a
 
 Schnitt: Der Abzug beim Steigen (`SINK`) ist an Schnitten der freien Strecke aus WeGlide angepasst, nicht an Wettbewerbsschnitten. `fly` rechnet bis zum Ziel mit Kurbeln und kommt in Arbeitshöhe an, der Gewinn aus dem Endanflug steckt nicht im Schnitt. Wettbewerbsschnitte liegen deshalb eher über der Rechnung.
 
+Prüfung an Wettbewerben (18-m-Klasse, mittlerer Betragsfehler am Klassenmedian in km/h): festgelegt an 7 Tagen Klix 2026, danach unverändert geprüft an 6 Tagen Klix 2025 und 4 Tagen Klippeneck 2025.
+
+| Rechnung | Klix 2026 | Klix 2025 | Klippeneck 2025 |
+|---|---|---|---|
+| wie bisher | 15,1 | 15,0 | 38,4 |
+| mit Endanflug | 11,3 | 15,3 | 38,6 |
+| Endanflug und 0,35 m/s mehr Steigen | 8,2 (Tag ausgelassen) | 19,5 | 39,8 |
+
+Der Zuschlag beim Steigen ist damit verworfen. Außenlander zählen im Median als langsamste; am Klippeneck kam an zwei Tagen nur die Hälfte an, nur unter Ankommern sind es dort 19,2, 17,0 und 18,2. Der Endanflug steckt fertig in `fly` (`endH` Zielhöhe, `endR` Radius des Zielkreises, `startH` mit `genau` für die tatsächliche Abflughöhe), ist aber nirgends eingeschaltet. Ohne `endH` ist das Ergebnis unverändert. Klix 2026 rechnet mit den Läufen von 0 Uhr UTC, 2025 mit dem normalen Archiv, der Unterschied betrug an Klix 2026 rund 1 km/h.
+
 Vergangener Wettbewerbstag aus dem Prognosestand vom Morgen: `.venv/bin/python daten/rueckblick.py web/rueckblick-klix-2026-04-27.json 2026-04-27 51.2739 14.5064 Klix --box 50.3,53.7,12.3,17.1` und Eintrag in `DEMOS` (`web/app.js`). Quelle ist die Single Runs API von Open-Meteo (Läufe ab April 2026). Sie führt weniger Druckflächen als der tägliche Betrieb, die Thermikhöhe von ICON weicht dadurch meist um weniger als 200 m ab, abends auch mehr.
 
 ## Wettbewerbstag und SoaringSpot
