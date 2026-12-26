@@ -33,6 +33,8 @@ def rechnen(gebiet='europa'):
     shutil.rmtree(neu, ignore_errors=True)
     if subprocess.run([sys.executable, f'{HIER}/daten/raster.py', neu], env={**os.environ, 'SEGEL_GEBIET': gebiet}).returncode or not os.path.exists(f'{neu}/index.json'):
         shutil.rmtree(neu, ignore_errors=True); return False
+    if gebiet == 'europa':  # Bodenfeuchte ist nur ein Hinweis, ein Fehler hält die Wetterdaten nicht auf
+        if subprocess.run([sys.executable, f'{HIER}/daten/boden.py', f'{neu}/boden.json']).returncode: print('Die Bodenfeuchte fehlt in diesem Lauf.', flush=True)
     shutil.rmtree(alt, ignore_errors=True)
     if os.path.exists(ziel): os.rename(ziel, alt)
     os.rename(neu, ziel); shutil.rmtree(alt, ignore_errors=True); return True

@@ -4,6 +4,7 @@
 const Wettbewerb = (() => {
   const C = typeof Core !== 'undefined' ? Core : require('./core.js'), G = 180 / Math.PI, FT = .3048;
   const PUFFER = 5 / 60;   // h über der Mindestzeit, damit eine etwas zu schnelle Rechnung nicht zu früh ins Ziel führt
+  const ZAEH = 1.2, UMWEG = 2; // ab 20 % mehr Zeit je Kilometer gilt eine Stelle als schwierig, ab 2 Minuten Gewinn in jedem Modell lohnt ein Umweg
   const VORTEIL = .03;     // so viel schneller muss eine ungleiche Nutzung der Sektoren in beiden Modellen sein
   const GUT = .97;         // Abflugzeiten bis 3 % unter dem besten Schnitt gelten als gleich gut
   const num = v => { if (v == null || v === '') return null; const n = +v; return Number.isFinite(n) ? n : null; }, pos = v => { const n = num(v); return n > 0 ? n : null; }, ja = v => v === true || v === 'true';
@@ -137,6 +138,32 @@ const Wettbewerb = (() => {
     return {...o, geht: true, je: g.best.je, t0: g.best.t0, von: za, bis: ze, pts: g.pts, km: g.km, x: g.x, varianten: L.length, variante: nimm ? {i: W.i, art: W.art, ende: G0.best.je.map((q, m) => q.art === 'ende' ? {m, km: q.km} : null).filter(Boolean)} : null, vorteil: W ? {plus: W.plus, alle: W.alle, i: W.i, art: W.art, kmh: Math.min(...W.v) - Math.min(...G0.v)} : null, tiefe: R.map((p, i) => F[i] && {i, km: C.dist(LL(p), g.pts[i]), kurs: kurs(LL(p), g.pts[i])})};
   }
 
+  /* Schwierige Stellen: Abschnitte, die in einem Modell deutlich mehr Zeit je Kilometer kosten als die Aufgabe im Mittel oder in denen keine nutzbare Thermik steht.
+     Je Schritt von höchstens 8 km, das Wetterfeld selbst hat rund 30 km Maschenweite. Kleinere Lücken sind damit nicht zu sehen */
+  function schwer(rs, pts, set) {
+    const P = C.perf(set), ecken = pts.reduce((o, p, i) => (i && o.push(o.at(-1) + C.dist(pts[i - 1], p)), o), [0]), roh = [];
+    rs.forEach((r, m) => {
+      const S = r.log.map((q, i) => { const v = r.log[i - 1], ds = q[0] - (v ? v[0] : 0), dt = q[1] - (v ? v[1] : r.t - r.dur), good = q[3] === q[9]; return {a: q[0] - ds, b: q[0], t: q[1] - dt, ds, dt, je: dt / ds, st: q[2], h: q[9], top: q[8], z: q[5], w: ds / dt - (good ? P.v(q[2]) : P.vg), good, p: [q[6], q[7]]}; });
+      const mit = C.median(S.map(s => s.je)), ms = C.median(S.map(s => s.st)), mh = C.median(S.map(s => s.h)); let c = null;
+      for (const s of S) { const lang = s.je > ZAEH * mit, flag = !s.good || lang; if (!flag) { c = null; continue; }
+        if (!c) roh.push(c = {m, a: s.a, t: s.t, min: 0, st: 9, h: 1e5, w: 0, ds: 0, gleit: 0, deckel: 0, p: [], ms, mh}); c.b = s.b; c.t1 = s.t + s.dt; c.min += (s.dt - s.ds * mit) * 60; c.st = Math.min(c.st, s.st); c.h = Math.min(c.h, s.h); c.w += s.w * s.ds; c.ds += s.ds; if (!s.good) c.gleit += s.ds; if (s.good && s.top - s.h > 150) c.deckel += s.ds; c.p.push(s.p); }
+    });
+    const L = []; for (const q of roh.sort((x, y) => x.a - y.a)) { q.w /= q.ds; const v = L.find(o => q.a < o.b + 1 && q.b > o.a - 1); if (v) { v.je.push(q); v.a = Math.min(v.a, q.a); v.b = Math.max(v.b, q.b); if (q.p.length > v.p.length) v.p = q.p; } else L.push({a: q.a, b: q.b, p: q.p, je: [q]}); }
+    for (const o of L) { o.min = Math.max(...o.je.map(q => q.min)); o.gleit = Math.max(...o.je.map(q => q.gleit)); o.modelle = new Set(o.je.map(q => q.m)).size; o.leg = Math.max(1, ecken.findIndex(e => e > (o.a + o.b) / 2)); }
+    return L.filter(o => o.min >= 1 || o.gleit).sort((x, y) => y.gleit - x.gleit || y.min - x.min).slice(0, 4).sort((x, y) => x.a - y.a);
+  }
+  /* Umwege: je Schenkel ein zusätzlicher Punkt bei 30, 50 oder 70 % des Wegs, bis 30 km seitlich. Es gilt der Gewinn im ungünstigeren Modell */
+  function umwege(Fs, d, pts, t0, set) {
+    const dauer = p => Fs.map(F => { const r = C.fly(F, d, p, t0, set); return r.ok ? r.dur * 60 : null; }), B = dauer(pts); if (B.some(x => x == null)) return null; const L = [];
+    for (let i = 1; i < pts.length; i++) {
+      const D = C.dist(pts[i - 1], pts[i]), k = kurs(pts[i - 1], pts[i]); if (D < 40) continue; const V = [];
+      for (const f of [.3, .5, .7]) for (const o of [-30, -20, -10, 10, 20, 30]) { if (Math.abs(o) > D * .3) continue; const m = C.move([pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f], k + 90, o), p = [...pts.slice(0, i), m, ...pts.slice(i)], T = dauer(p); if (T.some(x => x == null)) continue; V.push({i, f, o, m, mehr: C.dist(pts[i - 1], m) + C.dist(m, pts[i]) - D, plus: Math.min(...T.map((x, q) => B[q] - x)), je: T.map((x, q) => B[q] - x), seite: ((k + (o > 0 ? 90 : 270)) % 360)}); }
+      if (!V.length) continue; const b = V.reduce((a, q) => q.plus > a.plus ? q : a), zehn = V.filter(q => Math.abs(q.o) === 10); L.push({i, D, best: b, lohnt: b.plus >= UMWEG, zehn: zehn.length ? Math.max(...zehn.map(q => q.plus)) : null});
+    }
+    const W = L.filter(q => q.lohnt); let ges = null; if (W.length) { const p = []; pts.forEach((q, i) => { const w = W.find(x => x.i === i); if (w) p.push(w.best.m); p.push(q); }); const T = dauer(p); if (T.every(x => x != null)) ges = {pts: p, plus: Math.min(...T.map((x, q) => B[q] - x)), mehr: W.reduce((s, q) => s + q.best.mehr, 0)}; }
+    return {L, ges};
+  }
+
   /* Endanflug rückwärts vom Ziel: Polare des Flugzeugs, Fahrt nach MacCready mc, Wind des Modells, ohne Auf- und Abwinde.
      zh: Zielhöhe über NN am Rand des Zielkreises. Gibt die nötige Höhe je Entfernung und den Punkt, ab dem die gerechnete Arbeitshöhe reicht */
   function endanflug(F, d, pts, r, set, zh, ring, mc, gf = 1) { // gf: Anteil der Polare, mit dem gerechnet wird
@@ -160,6 +187,6 @@ const Wettbewerb = (() => {
     if (a.a !== b.a) o.push('Andere ausgenommene Lufträume.'); if (a.t !== b.t) o.push('Andere Startoptionen.'); if (a.n !== b.n) o.push('Die Anmerkungen haben sich geändert.'); if (!o.length && a.v !== b.v) o.push('Neue Version, die hier gezeigten Angaben sind gleich geblieben.'); return o;
   }
   const heute = tz => { try { return new Date().toLocaleDateString('sv-SE', {timeZone: tz}); } catch { return new Date().toLocaleDateString('sv-SE'); } };
-  return {lies, text, vorgaben, zielhoehe, starthoehe, mitte, umriss, form, sweep, abflug, aat, endanflug, merk, unterschied, laenge, kurs, heute, spaet, sc, LL, GUT, PUFFER};
+  return {lies, text, vorgaben, zielhoehe, starthoehe, mitte, umriss, form, sweep, abflug, aat, schwer, umwege, endanflug, merk, unterschied, laenge, kurs, heute, spaet, sc, LL, GUT, PUFFER};
 })();
 if (typeof module !== 'undefined') module.exports = Wettbewerb;

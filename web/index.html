@@ -92,8 +92,9 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
 <section class="band soft" id="secKarte" data-in="p2 p1 p0 wb"><div class="row" data-in="p1"><span class="seg hell" role="group" aria-label="Streckenwahl"><button id="mFree" aria-pressed="true">Streckenideen</button><button id="mComp" aria-pressed="false">Eigene Aufgabe</button></span></div>
  <h2 id="rTitle"></h2><p class="mut" id="rSub"></p>
  <div class="resz"><b id="resL">Reserve vor Thermikende</b><span class="seg hell" id="resB" role="group" aria-labelledby="resL"></span></div>
- <div class="cols"><div><svg id="map" role="img" aria-label="Karte des Steigens mit Strecken, Norden oben"></svg>
-  <label class="f" style="margin-top:8px"><span id="hLab"></span><input type="range" id="hour" min="8" max="20" step="1"></label>
+ <div class="cols"><div><svg id="map" role="img" aria-label="Karte mit Strecken, Norden oben"></svg>
+  <label class="f" style="margin-top:8px"><span>Karte zeigt</span><select id="ebene"><option value="">Steigen</option><option value="wald">Wald und Gewässer</option><option value="boden">Bodenfeuchte</option></select></label>
+  <label class="f" id="hBox" style="margin-top:8px"><span id="hLab"></span><input type="range" id="hour" min="8" max="20" step="1"></label>
   <div id="spot" aria-live="polite" style="overflow-x:auto"></div><details><summary>Legende, Lufträume und Landewiesen</summary><p class="sm mut" id="mapLeg"></p><div class="row"><label class="f"><span>Lufträume</span><select id="air"><option value="2">alle meiden</option><option value="1">nur C, D, Kontrollzonen und Verbote meiden</option><option value="0">nicht einrechnen</option></select></label>
   <label class="f"><span>Landewiesen</span><select id="lw"><option value="A">Kategorie A</option><option value="AB">Kategorie A und B</option><option value="">nicht einrechnen</option></select></label>
   <label class="row" style="gap:6px"><input type="checkbox" id="xp" style="min-height:0;width:20px;height:20px"> Transponder an Bord</label></div>
@@ -121,4 +122,4 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
 </main>
 <dialog id="dlg"><div class="row" style="justify-content:space-between"><h3 id="dlgT"></h3><button id="dlgX">Schließen</button></div>
  <label class="f" style="margin:12px 0"><span>Name, ICAO-Kennung oder Koordinaten (51.62, 6.86)</span><input id="q" autocomplete="off"></label><div class="list" id="hits"></div></dialog>
-<script src="gliders.js"></script><script src="luftraum.js"></script><script src="core.js"></script><script src="briefing.js"></script><script src="wettbewerb.js"></script><script src="grundkarte.js"></script><script src="karte.js"></script><script src="daten.js"></script><script src="igc.js"></script><script src="app.js"></script></body></html>
+<script src="gliders.js"></script><script src="luftraum.js"></script><script src="core.js"></script><script src="briefing.js"></script><script src="boden.js"></script><script src="wettbewerb.js"></script><script src="grundkarte.js"></script><script src="karte.js"></script><script src="daten.js"></script><script src="igc.js"></script><script src="app.js"></script></body></html>

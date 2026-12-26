@@ -30,6 +30,10 @@ Bis die App fertig ist, läuft sie nur auf dem eigenen Rechner. GitHub ist der S
 
 Vergangene Tage: `.venv/bin/python daten/raster.py web/daten --date 2026-07-11 --days 5`
 
+Bodenfeuchte: `.venv/bin/python daten/boden.py web/daten/boden.json` holt den letzten Tag des DWD (nur Deutschland, rund 50 MB, je nach Server mehrere Minuten), `--neu` macht das mit. Für einen Rückblick: `daten/boden.py web/boden-2026-04-27.json 2026-04-27`. `web/bewuchs.json` (Wald, Gewässer und Feuchtgebiete aus ESA WorldCover) entsteht einmalig mit `daten/bewuchs.py`. Beides ist nur ein Hinweis und geht nicht in die Rechnung ein.
+
+Schwierige Stellen sind Abschnitte mit mindestens 20 % mehr Zeit je Kilometer als im Mittel der Aufgabe oder ohne nutzbare Thermik. Umwege werden bis 30 km seitlich verglichen und erst ab 2 Minuten Gewinn in jedem Modell vorgeschlagen (`ZAEH`, `UMWEG` in `web/wettbewerb.js`). Die Schwellen sind gesetzt, nicht an Flügen geprüft.
+
 Vergangener Wettbewerbstag aus dem Prognosestand vom Morgen: `.venv/bin/python daten/rueckblick.py web/rueckblick-klix-2026-04-27.json 2026-04-27 51.2739 14.5064 Klix --box 50.3,53.7,12.3,17.1` und Eintrag in `DEMOS` (`web/app.js`). Quelle ist die Single Runs API von Open-Meteo (Läufe ab April 2026). Sie führt weniger Druckflächen als der tägliche Betrieb, die Thermikhöhe von ICON weicht dadurch meist um weniger als 200 m ab, abends auch mehr.
 
 ## Wettbewerbstag und SoaringSpot
