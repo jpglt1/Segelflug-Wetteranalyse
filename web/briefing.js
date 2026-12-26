@@ -9,7 +9,13 @@ const Briefing = (() => {
   function span(lo, hi) { const a = r50(lo), b = r50(hi); return {a, b, eins: a === b}; }
   // Thermikfenster mit einer Stunde Reserve am Ende
   function fenster(c) { return c.ok ? {von: c.from, bis: c.to - 1, ende: c.to, eng: c.to - 1 - c.from < 2} : null; }
-  const rang = L => [...L].sort((p, q) => q.c.ok - p.c.ok || q.c.km - p.c.km);
+  /* Güte eines Tages. offen: Modelle widersprechen sich oder nur eine Modellfamilie. gut ab 500 km, schwach unter 250 km, wie in der Prüfung der Trefferquote */
+  function guete(c) {
+    if (c.n < 2 || c.conf === 'gering' && c.min < 500 && c.max >= 400) return 'offen';
+    if (!c.ok || c.km < 250 || c.to - c.from < 3) return 'schwach';
+    return c.km >= 500 ? 'gut' : 'maessig';
+  }
+  const STELLE = {gut: 0, maessig: 1, offen: 2, schwach: 3}, rang = L => [...L].sort((p, q) => STELLE[guete(p.c)] - STELLE[guete(q.c)] || q.c.km - p.c.km);
   // Feuchte und trockene Variante: nur eine Stimme je Modellfamilie
   function varianten(x) {
     const f = x.c.fams.map(m => ({m, s: x.st[m]})).sort((p, q) => p.s.rain - q.s.rain); if (f.length < 2) return null;
@@ -104,21 +110,26 @@ const Briefing = (() => {
     return o;
   }
   /* Gespeicherter Plan gegen neue Prognose. alt und neu: {von, bis, top, ws, rain, geht, abf}. Die Schwellen sind gesetzt, nicht an Flügen geprüft. */
-  function urteil(a, b) {
-    const h = t => `${t | 0}:${String(Math.round(t % 1 * 60)).padStart(2, '0')}`, n = x => Math.round(x).toLocaleString('de-DE'), k = x => x.toFixed(1).replace('.', ','), g = [], w = [];
-    if (b.von == null) g.push('Die Mehrheit der Modelle sieht am Startplatz keine nutzbare Thermik mehr');
-    if (!b.geht) g.push('Die Strecke ist mit keiner Abflugzeit mehr in allen gerechneten Modellen zu schaffen');
-    else if (!b.abf) g.push(a.abf ? 'Keine Abflugzeit hält mehr die Stunde Reserve am Ende ein' : 'Keine Abflugzeit hält die Stunde Reserve am Ende ein, das war schon beim Speichern so');
-    else if (a.abf && (b.abf.von > a.abf.bis || b.abf.bis < a.abf.von)) g.push(`Der geplante Abflug passt nicht mehr, jetzt geht es zwischen ${h(b.abf.von)} und ${h(b.abf.bis)} Uhr`);
+  function abweichung(a, b) {
+    const h = t => `${t | 0}:${String(Math.round(t % 1 * 60)).padStart(2, '0')}`, n = x => Math.round(x).toLocaleString('de-DE'), k = x => x.toFixed(1).replace('.', ','), w = [];
     if (a.von != null && b.von != null) {
-      if (Math.abs(b.von - a.von) >= 1) w.push(`Thermikbeginn ${h(b.von)} statt ${h(a.von)} Uhr`);
       if (Math.abs(b.bis - a.bis) >= 1) w.push(`Thermikende ${h(b.bis)} statt ${h(a.bis)} Uhr`);
+      if (Math.abs(b.von - a.von) >= 1) w.push(`Thermikbeginn ${h(b.von)} statt ${h(a.von)} Uhr`);
       if (Math.abs(b.top - a.top) >= 300) w.push(`Arbeitshöhe ${n(b.top)} statt ${n(a.top)} m`);
     }
+    if (a.km != null && b.km != null && Math.abs(b.km - a.km) >= 100) w.push(`Tagespotenzial rund ${n(r50(b.km))} statt ${n(r50(a.km))} km`);
     if (Math.abs(b.ws - a.ws) >= 10) w.push(`Wind in der Höhe ${n(b.ws)} statt ${n(a.ws)} km/h`);
     if (Math.abs(b.rain - a.rain) >= 1) w.push(`Regen ${k(b.rain)} statt ${k(a.rain)} mm`);
+    return w;
+  }
+  function urteil(a, b) {
+    const h = t => `${t | 0}:${String(Math.round(t % 1 * 60)).padStart(2, '0')}`, g = [], w = abweichung(a, b);
+    if (b.von == null) g.push('Die Mehrheit der Modelle sieht am Startplatz keine nutzbare Thermik mehr');
+    if (!b.geht) g.push(a.geht ? 'Die Strecke ist mit keiner Abflugzeit mehr in allen gerechneten Modellen zu schaffen' : 'Die Strecke ist nicht in allen gerechneten Modellen zu schaffen, das war schon beim Speichern so');
+    else if (!b.abf) g.push(a.abf ? 'Keine Abflugzeit hält mehr die Stunde Reserve am Ende ein' : 'Keine Abflugzeit hält die Stunde Reserve am Ende ein, das war schon beim Speichern so');
+    else if (a.abf && (b.abf.von > a.abf.bis || b.abf.bis < a.abf.von)) g.push(`Der geplante Abflug passt nicht mehr, jetzt geht es zwischen ${h(b.abf.von)} und ${h(b.abf.bis)} Uhr`);
     return {haelt: !g.length, gruende: g, abweichungen: w};
   }
-  return {urteil, uhr, PH, phase, span, fenster, rang, varianten, wind, schenkel, sicherheit, arbeitshoehe, abflug, hinweise, richtung, gebiet, umlauf, etappen, mittags};
+  return {guete, abweichung, urteil, uhr, PH, phase, span, fenster, rang, varianten, wind, schenkel, sicherheit, arbeitshoehe, abflug, hinweise, richtung, gebiet, umlauf, etappen, mittags};
 })();
 if (typeof module !== 'undefined') module.exports = Briefing;
