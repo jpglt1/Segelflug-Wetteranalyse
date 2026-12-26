@@ -1,6 +1,6 @@
 # Segelflug Wetterfenster
 
-Webseite für Segelflieger: vergleicht sechs Wettermodelle, zeigt je Tag Thermikfenster und Potenzial, sucht im freien Flug die größte Strecke und bewertet Wettbewerbsaufgaben nach Abflugzeit. Gerechnet wird für jeden Platz zwischen 39° und 57° Nord, 7° West und 22° Ost.
+App für Segelflieger: vergleicht sechs Wettermodelle, zeigt je Tag Thermikfenster und Potenzial, sucht im freien Flug die größte Strecke und bewertet Wettbewerbsaufgaben nach Abflugzeit. Gerechnet wird für jeden Platz zwischen 39° und 57° Nord, 7° West und 22° Ost.
 
 **Keine Flugwetterberatung.** Lufträume, NOTAM, Hangflug, Wellen und Talwinde sind nicht berücksichtigt.
 
@@ -9,19 +9,20 @@ Webseite für Segelflieger: vergleicht sechs Wettermodelle, zeigt je Tag Thermik
 - `daten/raster.py` rechnet die Wetterdaten nach `web/daten/` (nicht eingecheckt), `daten/modelle.py` liest die Modelle, `daten/gebiet.py` legt das Raster fest.
 - `daten/plaetze.json`: Plätze mit eigener Rechnung am nächsten Gitterpunkt. Alle anderen werden aus dem 30-km-Raster gemittelt. Ein Platz mehr ist eine Zeile mehr, `id` nur aus Kleinbuchstaben und Ziffern.
 - `web/gelaende/` und `daten/land.txt` ändern sich nur mit dem Raster: `python3 daten/gelaende.py`.
-- `.github/workflows/webseite.yml` rechnet täglich um 6:07 und 11:07 Uhr deutscher Zeit und um 19:07 Uhr UTC und veröffentlicht über GitHub Pages.
+- `start.command` und `start.py` starten die App auf dem eigenen Rechner.
 
-## Einrichten
-Settings, Pages, Source: "GitHub Actions". Danach unter Actions den Workflow mit "Run workflow" starten.
-GitHub schaltet Zeitpläne ab, wenn 60 Tage lang nichts am Repository geändert wurde. Unter Actions lässt sich der Workflow wieder einschalten.
+## Stand: Entwicklung lokal, nichts online
+Bis die App fertig ist, läuft sie nur auf dem eigenen Rechner. GitHub ist der Sicherungsspeicher.
+- Ein Push auf `main` veröffentlicht nichts, solange `offline/` und `.github/workflows/offline.yml` unverändert bleiben (die würden nur die Offline-Seite neu ausliefern).
+- **Den Workflow in `.github/workflows/webseite.yml` nicht starten.** Er stellt die App wieder online. Seine Zeitpläne und der Start bei jedem Push sind auskommentiert.
 
-## Lokal ausführen
-```
-pip install -r daten/requirements.txt
-python3 daten/raster.py web/daten
-python3 -m http.server -d web
-```
-Vergangene Tage: `python3 daten/raster.py web/daten --date 2026-07-11 --days 5`
+## Lokal starten
+`start.command` im Finder doppelklicken, oder im Terminal `./start.command`. Nötig ist Python ab 3.12, alles Weitere richtet das Skript beim ersten Start in `.venv/` ein.
+- Die App liegt unter http://127.0.0.1:8765/ und ist nur auf diesem Rechner erreichbar.
+- Wetterdaten werden nie von selbst gerechnet. Zum Entwickeln genügen die Rückblicke Dinslaken und Alpen.
+- `./start.command --neu` rechnet aktuelle Daten, das dauert mehrere Minuten.
+
+Vergangene Tage: `.venv/bin/python daten/raster.py web/daten --date 2026-07-11 --days 5`
 
 ## Datenschutz
 IGC-Dateien und Einstellungen bleiben im Browser. Keine Flugdaten, Schlüssel oder persönlichen Angaben einchecken.

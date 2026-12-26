@@ -4,3 +4,7 @@ __pycache__/
 *.IGC
 abgleich*
 .env*
+web/daten.neu/
+web/daten.alt/
+.venv/
+.DS_Store

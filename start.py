@@ -1,0 +1,54 @@
+"""Startet die App nur auf diesem Rechner. Wetterdaten werden nur mit --neu gerechnet, nie von selbst.
+Aufruf: ./start.command [--neu] [--ohne-browser]"""
+import argparse, functools, http.server, json, os, shutil, subprocess, sys, threading, time, urllib.request, webbrowser
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+WEB = f'{HIER}/web'; DATEN = f'{WEB}/daten'; NEU = f'{WEB}/daten.neu'; ALT = f'{WEB}/daten.alt'
+PORT = 8765                              # fest: Der Browser merkt sich Einstellungen je Adresse
+URL = f'http://127.0.0.1:{PORT}/'
+
+class Seite(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store'); super().end_headers()
+    def log_message(self, *a): pass
+
+def stand():
+    try:
+        with open(f'{DATEN}/index.json') as f: return json.load(f)
+    except (OSError, ValueError): return None
+
+def rechnen():
+    """Rechnet in einen Nebenordner und tauscht erst nach Erfolg, damit nie halbe Daten angezeigt werden."""
+    shutil.rmtree(NEU, ignore_errors=True)
+    if subprocess.run([sys.executable, f'{HIER}/daten/raster.py', NEU]).returncode or not os.path.exists(f'{NEU}/index.json'):
+        shutil.rmtree(NEU, ignore_errors=True); return False
+    shutil.rmtree(ALT, ignore_errors=True)
+    if os.path.exists(DATEN): os.rename(DATEN, ALT)
+    os.rename(NEU, DATEN); shutil.rmtree(ALT, ignore_errors=True); return True
+
+def laeuft():
+    try:
+        with urllib.request.urlopen(URL, timeout=2) as r: return 'Segelflug' in r.read(5000).decode('utf-8', 'replace')
+    except OSError: return False
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--neu', action='store_true', help='Wetterdaten neu rechnen, dauert mehrere Minuten')
+    ap.add_argument('--ohne-browser', action='store_true')
+    a = ap.parse_args(); auf = (lambda: None) if a.ohne_browser else (lambda: webbrowser.open(URL))
+    try: srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Seite, directory=WEB))
+    except OSError:
+        if laeuft(): print('Die App läuft schon:', URL); auf(); return
+        sys.exit(f'Anschluss {PORT} ist von einem anderen Programm belegt.')
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    I = stand()
+    print('App:', URL, '\n' + ('Wetterdaten vom ' + time.strftime('%d.%m.%Y %H:%M', time.localtime(I['generated'])) if I else 'Keine aktuellen Wetterdaten, die Rückblicke funktionieren.'), flush=True); auf()
+    try:
+        if a.neu:
+            print('Neue Wetterdaten werden gerechnet, das dauert mehrere Minuten.', flush=True)
+            if rechnen(): print('Fertig. Lade die Seite im Browser neu.', flush=True)
+            else: print('Die Berechnung ist gescheitert (Internetverbindung?).', 'Vorhandene Daten bleiben erhalten.', flush=True)
+        print('Beenden: ctrl+C oder dieses Fenster schließen.', flush=True)
+        while True: time.sleep(3600)
+    except KeyboardInterrupt: print('\nBeendet.')
+if __name__ == '__main__': main()

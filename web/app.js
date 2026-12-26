@@ -42,7 +42,7 @@ async function load() {
   if (my !== seq) return; cur = D; models(D);
   if (!D) {
     $('days').innerHTML = ''; $('secDay').hidden = true; routes = [];
-    if (err) { $('verdict').textContent = 'Prognosedaten sind gerade nicht erreichbar'; $('lead').textContent = 'Prüfe die Internetverbindung und lade die Seite neu. Kurz nach einer Änderung an der App kann die erste Berechnung noch laufen.'; }
+    if (err) { $('verdict').textContent = 'Keine aktuellen Wetterdaten vorhanden'; $('lead').textContent = 'Die Rückblicke oben funktionieren ohne sie. Aktuelle Daten rechnet ./start.command --neu im Terminal.'; }
     else { $('verdict').textContent = `${S.place.name} liegt außerhalb des Gebiets`; $('lead').textContent = 'Gerechnet wird von 39° bis 57° Nord und von 7° West bis 22° Ost, also von Mittelspanien bis Dänemark und Westungarn.'; }
     return renderRoutes();
   }
@@ -52,7 +52,7 @@ async function load() {
   D.list = P.days.map((day, d) => { const st = {}; for (const m in P.models) { if (S.off.includes(m)) continue; const x = Core.dayStats(P.models[m], d, P.nh, P.h0, S.set); if (x.valid) st[m] = x; } return {day, d, st, c: Object.keys(st).length ? Core.consensus(st, S.live ? Math.max(0, Math.round((dObj(day) - dObj(today)) / 864e5)) : 0) : null}; }).filter(x => x.c && (!S.live || x.day >= today));
   for (const x of D.list) if (x.c.n < 2) x.c.err = null; // die geprüften Abweichungen gelten nicht für ein einzelnes Modell
   if (!D.list.length && S.off.length && Object.keys(P.models).some(m => S.off.includes(m))) { $('days').innerHTML = ''; $('secDay').hidden = true; cur = null; $('verdict').textContent = 'Die gewählten Modelle liefern hier keine Daten'; $('lead').textContent = 'ICON-D2 und AROME decken nur einen Teil Europas ab. Wähle unten weitere Modelle dazu.'; return renderRoutes(); }
-  if (!D.list.length) { $('days').innerHTML = ''; $('secDay').hidden = true; cur = null; $('verdict').textContent = 'Die gespeicherte Prognose ist abgelaufen'; $('lead').textContent = 'Die tägliche Berechnung ist ausgefallen. Der Betreiber kann sie auf GitHub unter Actions neu starten.'; return renderRoutes(); }
+  if (!D.list.length) { $('days').innerHTML = ''; $('secDay').hidden = true; cur = null; $('verdict').textContent = 'Die gespeicherte Prognose ist abgelaufen'; $('lead').textContent = 'Aktuelle Daten rechnet ./start.command --neu im Terminal.'; return renderRoutes(); }
   const best = [...D.list].filter(x => x.c.ok).sort((a, b) => b.c.km - a.c.km)[0]; D.best = best;
   if (!D.list.some(x => x.day === S.day)) S.day = (best || D.list[0]).day;
   render();
