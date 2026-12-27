@@ -11,12 +11,12 @@ speicher, sperre, zuletzt = {}, threading.Lock(), [0.0]
 
 class Fehler(Exception): pass
 
-def schluessel():
-    r = subprocess.run(['/usr/bin/security', 'find-generic-password', '-s', DIENST, '-w'], capture_output=True, text=True, timeout=60)
+def schluessel(dienst=DIENST, muster=r'ssb_[A-Za-z0-9]{20,80}'):
+    r = subprocess.run(['/usr/bin/security', 'find-generic-password', '-s', dienst, '-w'], capture_output=True, text=True, timeout=60)
     if r.returncode == 44: raise Fehler('schluessel_fehlt')
     if r.returncode: raise Fehler('schluesselbund')
     k = r.stdout.strip()
-    if not re.fullmatch(r'ssb_[A-Za-z0-9]{20,80}', k): raise Fehler('schluessel_form')
+    if not re.fullmatch(muster, k): raise Fehler('schluessel_form')
     return k
 
 def curl(url, k):                             # Kopfzeile über die Standardeingabe, damit der Schlüssel nicht in der Prozessliste steht

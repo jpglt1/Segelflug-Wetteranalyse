@@ -60,6 +60,10 @@ Tempo im Hochgebirge: Ab 1.200 m Relief im Umkreis von rund 15 km gilt von März
 - Kennwerte: Mittel entlang der Strecke von 13 bis 17 Uhr Ortszeit, Wolken nur am Platz.
 - `verlauf`: je Schenkel, Modell und Stunde (9 bis 19 Uhr Ortszeit) Thermikhöhe über Grund, Steigen, Wind, Regen und Wolken tief, mittel, hoch. Der Wärmestrom (`waerme`) kommt erst mit dem nächsten Lauf dazu, vorher schrieb `raster.py` ihn nicht mit. `eigen` nennt die Modelle mit eigenem Wärmestrom, bei den übrigen ist er aus ICON übertragen.
 
+## Eigene Flüge aus WeGlide
+„Nach dem Flug“ holt den eigenen Flug eines Tages über die [offizielle Schnittstelle](https://docs.weglide.org/creators/developers.html) (`daten/weglide.py`). Erlaubt sind 60 Abrufe je Tag, die App hört bei 50 auf. Ein neuer Flugtag kostet zwei Abrufe, danach liegt die IGC-Datei im Ordner `weglide/` (nicht im Repository). Gespeichert werden nur Nummer, Tag, Startplatz und Flugzeug, nichts über andere Piloten. Der Schlüssel liegt im Schlüsselbund:
+`security add-generic-password -U -a "$USER" -s segelflug-weglide -w` (fragt zweimal verdeckt nach dem Schlüssel)
+
 ## Wettbewerbstag und SoaringSpot
 
 Die Abflugöffnung lässt sich von Hand ändern, denn sie wird oft erst über Funk angesagt oder falsch eingetragen. Die Suche nach einem Namen kann bei SoaringSpot über eine Minute dauern, geöffnete Wettbewerbe bleiben deshalb in der Liste.
