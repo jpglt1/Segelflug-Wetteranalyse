@@ -6,6 +6,7 @@ App für Segelflieger: Entscheidungsbriefing aus sechs Wettermodellen. Je Zeitpu
 
 ## Aufbau
 - `web/` ist die Webseite, ohne Bauschritt. `core.js` rechnet Polare, Potenzial und Strecken, `briefing.js` leitet daraus Rangfolge, Sicherheit und Hinweise je Zeitpunkt ab, `daten.js` lädt die Rasterdaten, `igc.js` wertet eigene Flüge im Browser aus.
+- `web/anbieter.js` macht aus den eingetragenen Werten des Anbieters Tageswerte und Wetterfelder.
 - `daten/raster.py` rechnet die Wetterdaten nach `web/daten/` (nicht eingecheckt), `daten/modelle.py` liest die Modelle, `daten/gebiet.py` legt das Raster fest.
 - `daten/plaetze.json`: Plätze mit eigener Rechnung am nächsten Gitterpunkt. Alle anderen werden aus dem 30-km-Raster gemittelt. Ein Platz mehr ist eine Zeile mehr, `id` nur aus Kleinbuchstaben und Ziffern.
 - `web/gelaende/` und `daten/land.txt` ändern sich nur mit dem Raster: `python3 daten/gelaende.py`.
@@ -51,6 +52,14 @@ Der Zuschlag beim Steigen ist damit verworfen. Außenlander zählen im Median al
 Vergangener Wettbewerbstag aus dem Prognosestand vom Morgen: `.venv/bin/python daten/rueckblick.py web/rueckblick-klix-2026-04-27.json 2026-04-27 51.2739 14.5064 Klix --box 50.3,53.7,12.3,17.1` und Eintrag in `DEMOS` (`web/app.js`). Quelle ist die Single Runs API von Open-Meteo (Läufe ab April 2026). Sie führt weniger Druckflächen als der tägliche Betrieb, die Thermikhöhe von ICON weicht dadurch meist um weniger als 200 m ab, abends auch mehr.
 
 Tempo im Hochgebirge: Ab 1.200 m Relief im Umkreis von rund 15 km gilt von März bis September ein Monatswert (`MTN` in `web/core.js`), der mittlere Schnitt der je zehn weitesten Flüge des Tages in der Provence an 261 Tagen. Er ist an guten und schlechten Tagen gleich und für andere Gebirge nicht geprüft. Eigene Aufgaben und Wettbewerbstage rechnen mit der Thermik. Schalter: „Flugzeug und Schwellen“.
+
+## Thermik vom Anbieter
+Die Thermikprognose kommt aus SkySight, TopMeteo oder XCTherm und wird je Tag und Ort von Hand eingetragen: Beginn, Ende, Steigen, Arbeitshöhe. Einen automatischen Abruf gibt es nicht.
+- Urteil, Strecken, Abflugzeiten, Wettbewerbsaufgabe und Planvergleich nutzen den Eintrag, überall gleich über die Fläche. Wind und Regen kommen aus den Wettermodellen.
+- Die eigene Rechnung zeigt nur, ob sich die Wettermodelle einig sind. Weichen alle stark vom Eintrag ab, sinkt die Sicherheit auf gering.
+- Ohne Eintrag gibt es kein Thermikurteil und keine Abflugzeit. Aufgabe, Lufträume und Landewiesen bleiben sichtbar. Die Rückblicke nutzen ohne Eintrag die eigene Rechnung und sagen das.
+- Einträge liegen nur im Browser (`sfwAnb`), gelten im Umkreis von 30 km und verfallen sieben Tage nach dem Flugtag, auch in gespeicherten Plänen. Sie kommen nicht ins Flugbuch, dort steht weiter die eigene Rechnung.
+- Zurück zur eigenen Rechnung: „Flugzeug und Schwellen“, Thermikprognose.
 
 ## Flugbuch
 `daten/flugbuch.py` hebt Prognosen im Ordner `flugbuch/` auf, nur auf diesem Rechner und nicht im Repository. Gespeichert wird beim Öffnen einer Wettbewerbsaufgabe und mit jedem gespeicherten Plan, sofern aktuelle Wetterdaten (`--neu`) geladen sind. Einen Lauf von selbst gibt es nicht.

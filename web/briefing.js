@@ -10,12 +10,13 @@ const Briefing = (() => {
   // Thermikfenster mit Reserve am Ende, res in Stunden
   function fenster(c, res = 1) { return c.ok ? {von: c.from, bis: c.to - res, ende: c.to, eng: c.to - res - c.from < 2} : null; }
   /* Güte eines Tages. offen: Modelle widersprechen sich oder nur eine Modellfamilie. gut ab 500 km, schwach unter 250 km, wie in der Prüfung der Trefferquote */
-  function guete(c) {
-    if (c.n < 2 || c.conf === 'gering' && c.min < 500 && c.max >= 400) return 'offen';
+  function guete(c) { // fehlt: ohne Prognose des Anbieters kein Urteil. Mit ihr macht Uneinigkeit der Modelle das Urteil nur unsicherer
+    if (c.fehlt) return 'fehlt';
+    if (!c.anb) if (c.n < 2 || c.conf === 'gering' && c.min < 500 && c.max >= 400) return 'offen';
     if (!c.ok || c.km < 250 || c.to - c.from < 3) return 'schwach';
     return c.km >= 500 ? 'gut' : 'maessig';
   }
-  const STELLE = {gut: 0, maessig: 1, offen: 2, schwach: 3}, rang = L => [...L].sort((p, q) => STELLE[guete(p.c)] - STELLE[guete(q.c)] || q.c.km - p.c.km);
+  const STELLE = {gut: 0, maessig: 1, offen: 2, fehlt: 2, schwach: 3}, rang = L => [...L].sort((p, q) => STELLE[guete(p.c)] - STELLE[guete(q.c)] || q.c.km - p.c.km);
   // Feuchte und trockene Variante: nur eine Stimme je Modellfamilie
   function varianten(x) {
     const f = x.c.fams.map(m => ({m, s: x.st[m]})).sort((p, q) => p.s.rain - q.s.rain); if (f.length < 2) return null;
@@ -40,9 +41,9 @@ const Briefing = (() => {
     let s = 2; const g = [], auf = (k, t) => { s = Math.min(s, k); g.push(t); };
     if (o.alt == null) auf(1, 'nur ein Modell gerechnet');
     else if (!o.alt) auf(0, 'nur in einem der beiden Modelle fliegbar');
-    else { const q = Math.min(o.km, o.alt) / Math.max(o.km, o.alt); if (q < .6) auf(0, 'beide Modelle liegen weit auseinander'); else if (q < .8) auf(1, 'beide Modelle weichen voneinander ab'); }
-    if (c.n < 2) auf(0, 'Tag nur mit einer Modellfamilie bewertet'); else if (c.conf === 'gering') auf(0, 'Modelle sind sich über den Tag uneinig'); else if (c.conf === 'mittel') auf(1, 'Einigkeit über den Tag nur mittel');
-    if (!c.ok) auf(0, 'am Startplatz sieht die Mehrheit der Modelle keine Thermik');
+    else { const q = Math.min(o.km, o.alt) / Math.max(o.km, o.alt); if (q < .6) auf(0, c.anb ? 'der Wind aus beiden Modellen führt zu sehr verschiedenen Strecken' : 'beide Modelle liegen weit auseinander'); else if (q < .8) auf(1, c.anb ? 'der Wind aus beiden Modellen führt zu verschiedenen Strecken' : 'beide Modelle weichen voneinander ab'); }
+    if (c.n < 2) auf(0, 'Tag nur mit einer Modellfamilie bewertet'); else if (c.conf === 'gering') auf(0, c.abw ? 'Wettermodelle stützen die Thermikprognose nicht' : 'Modelle sind sich über den Tag uneinig'); else if (c.conf === 'mittel') auf(1, 'Einigkeit über den Tag nur mittel');
+    if (!c.ok) auf(0, c.anb ? 'am Startplatz ist keine nutzbare Thermik vorhergesagt' : 'am Startplatz sieht die Mehrheit der Modelle keine Thermik');
     else if (o.r.t > c.to) auf(0, 'Ankunft erst nach dem Thermikende am Startplatz'); else if (o.r.t > c.to - 1) auf(1, 'Ankunft in der letzten Thermikstunde');
     const h = arbeitshoehe(o.r.log, T); if (h) { if (h.knapp > .1) auf(0, `auf ${Math.round(h.knapp * 20) * 5} % der Strecke weniger als 600 m über Grund`); else if (h.min < 500) auf(1, `Höhe über Grund kurz nur um ${Math.round(h.min / 50) * 50} m`); else if (h.tief > .25) auf(1, `auf ${Math.round(h.tief * 20) * 5} % der Strecke weniger als 1.000 m über Grund`); }
     if (o.r.gap < 300) auf(0, 'an der engsten Stelle weniger als 300 m Reserve'); else if (o.r.gap < 600) auf(1, 'an der engsten Stelle weniger als 600 m Reserve');
@@ -124,9 +125,9 @@ const Briefing = (() => {
   }
   function urteil(a, b) {
     const h = t => `${t | 0}:${String(Math.round(t % 1 * 60)).padStart(2, '0')}`, g = [], w = abweichung(a, b);
-    if (b.von == null) g.push('Die Mehrheit der Modelle sieht am Startplatz keine nutzbare Thermik mehr');
-    if (!b.geht) g.push(a.geht ? 'Die Strecke ist mit keiner Abflugzeit mehr in allen gerechneten Modellen zu schaffen' : 'Die Strecke ist nicht in allen gerechneten Modellen zu schaffen, das war schon beim Speichern so');
-    else if (!b.abf) g.push(a.abf ? 'Keine Abflugzeit kommt mehr rechtzeitig vor dem Thermikende an' : 'Keine Abflugzeit kommt rechtzeitig vor dem Thermikende an, das war schon beim Speichern so');
+    if (b.von == null) g.push('Am Startplatz ist keine nutzbare Thermik mehr vorhergesagt');
+    if (!b.geht) g.push(a.geht == null ? 'Die Strecke ist mit keiner Abflugzeit zu schaffen' : a.geht ? 'Die Strecke ist mit keiner Abflugzeit mehr in allen gerechneten Modellen zu schaffen' : 'Die Strecke ist nicht in allen gerechneten Modellen zu schaffen, das war schon beim Speichern so');
+    else if (!b.abf) g.push(a.geht == null ? 'Keine Abflugzeit kommt rechtzeitig vor dem Thermikende an' : a.abf ? 'Keine Abflugzeit kommt mehr rechtzeitig vor dem Thermikende an' : 'Keine Abflugzeit kommt rechtzeitig vor dem Thermikende an, das war schon beim Speichern so');
     else if (a.abf && (b.abf.von > a.abf.bis || b.abf.bis < a.abf.von)) g.push(`Der geplante Abflug passt nicht mehr, jetzt geht es zwischen ${h(b.abf.von)} und ${h(b.abf.bis)} Uhr`);
     return {haelt: !g.length, gruende: g, abweichungen: w};
   }
