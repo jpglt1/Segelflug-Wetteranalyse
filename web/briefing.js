@@ -39,10 +39,11 @@ const Briefing = (() => {
   const STUFE = ['gering', 'mittel', 'hoch'];
   function sicherheit(o, c, T) {
     let s = 2; const g = [], auf = (k, t) => { s = Math.min(s, k); g.push(t); };
-    if (o.alt == null) auf(1, 'nur ein Modell gerechnet');
+    if (c.wind === 'ohne') auf(0, 'ohne Wind gerechnet'); else if (c.wind === 'hand') auf(1, 'Wind von Hand eingetragen und überall gleich'); else if (o.alt == null) auf(1, 'nur ein Modell gerechnet');
     else if (!o.alt) auf(0, 'nur in einem der beiden Modelle fliegbar');
     else { const q = Math.min(o.km, o.alt) / Math.max(o.km, o.alt); if (q < .6) auf(0, c.anb ? 'der Wind aus beiden Modellen führt zu sehr verschiedenen Strecken' : 'beide Modelle liegen weit auseinander'); else if (q < .8) auf(1, c.anb ? 'der Wind aus beiden Modellen führt zu verschiedenen Strecken' : 'beide Modelle weichen voneinander ab'); }
-    if (c.n < 2) auf(0, 'Tag nur mit einer Modellfamilie bewertet'); else if (c.conf === 'gering') auf(0, c.abw ? 'Wettermodelle stützen die Thermikprognose nicht' : 'Modelle sind sich über den Tag uneinig'); else if (c.conf === 'mittel') auf(1, 'Einigkeit über den Tag nur mittel');
+    if (c.wind === 'alt') auf(0, 'Wind aus einem alten Wetterlauf');
+    if (!c.n) auf(0, 'keine Modelldaten zum Vergleich'); else if (c.n < 2) auf(0, 'Tag nur mit einer Modellfamilie bewertet'); else if (c.conf === 'gering') auf(0, c.abw ? 'Wettermodelle stützen die Thermikprognose nicht' : 'Modelle sind sich über den Tag uneinig'); else if (c.conf === 'mittel') auf(1, 'Einigkeit über den Tag nur mittel');
     if (!c.ok) auf(0, c.anb ? 'am Startplatz ist keine nutzbare Thermik vorhergesagt' : 'am Startplatz sieht die Mehrheit der Modelle keine Thermik');
     else if (o.r.t > c.to) auf(0, 'Ankunft erst nach dem Thermikende am Startplatz'); else if (o.r.t > c.to - 1) auf(1, 'Ankunft in der letzten Thermikstunde');
     const h = arbeitshoehe(o.r.log, T); if (h) { if (h.knapp > .1) auf(0, `auf ${Math.round(h.knapp * 20) * 5} % der Strecke weniger als 600 m über Grund`); else if (h.min < 500) auf(1, `Höhe über Grund kurz nur um ${Math.round(h.min / 50) * 50} m`); else if (h.tief > .25) auf(1, `auf ${Math.round(h.tief * 20) * 5} % der Strecke weniger als 1.000 m über Grund`); }
@@ -119,8 +120,8 @@ const Briefing = (() => {
       if (Math.abs(b.top - a.top) >= 300) w.push(`Arbeitshöhe ${n(b.top)} statt ${n(a.top)} m`);
     }
     if (a.km != null && b.km != null && Math.abs(b.km - a.km) >= 100) w.push(a.km ? `Streckenleistung des Tages rund ${n(Math.abs(b.km / a.km - 1) * 100)} % ${b.km < a.km ? 'niedriger' : 'höher'}` : 'Jetzt ist Streckenleistung gerechnet, vorher keine');
-    if (Math.abs(b.ws - a.ws) >= 10) w.push(`Wind in der Höhe ${n(b.ws)} statt ${n(a.ws)} km/h`);
-    if (Math.abs(b.rain - a.rain) >= 1) w.push(`Regen ${k(b.rain)} statt ${k(a.rain)} mm`);
+    if (a.ws != null && b.ws != null && Math.abs(b.ws - a.ws) >= 10) w.push(`Wind in der Höhe ${n(b.ws)} statt ${n(a.ws)} km/h`);
+    if (a.rain != null && b.rain != null && Math.abs(b.rain - a.rain) >= 1) w.push(`Regen ${k(b.rain)} statt ${k(a.rain)} mm`);
     return w;
   }
   function urteil(a, b) {

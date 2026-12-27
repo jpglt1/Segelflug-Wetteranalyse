@@ -87,6 +87,14 @@ const Daten = (() => {
     if (!Object.keys(a.models).length) return null; // offenes Meer
     return {point: a, fields: b, terrain: c};
   }
-  return {load, index, gebiet, offset, schenkel};
+  /* Ohne Wetterlauf: nur Gelände, Zeitzone und ein leeres Feld in den Maßen des Rasters. Das Raster Europa steht hier fest, falls noch nie gerechnet wurde */
+  const RASTER = {la0: 39, dla: .27, nla: 68, lo0: -7, dlo: .4, nlo: 73, kachel: 12, fein: 10};
+  async function leer(p) {
+    const g = gebiet(p), I = await index(g).catch(() => g.id === 'europa' ? {...RASTER, g} : null); if (!I || !inside(I, p)) return null;
+    const j0 = Math.round(y(I, p.lat)) - R, i0 = Math.round(x(I, p.lon)) - R, T = await terrain(I, j0, i0), f = I.fein, zs = Float32Array.from({length: N * N}, (_, k) => T.mid[((k / N | 0) * f + (f >> 1)) * T.n + k % N * f + (f >> 1)] * 20), z = () => new Uint8Array(0);
+    return {point: {id: p.id, name: p.name, lat: p.lat, lon: p.lon, tz: I.zi ? zone(I, p) : 'Europe/Berlin', days: [], h0: 7, nh: 15, generated: 0, models: {}, eigen: [], gebiet: g.id, exact: true}, terrain: T,
+      fields: [{tope: 20, model: 'hand', init: null, days: [], h0: 8, nh: 13, generated: 0, n: N, lats: Array.from({length: N}, (_, k) => I.la0 + (j0 + k) * I.dla), lons: Array.from({length: N}, (_, k) => I.lo0 + (i0 + k) * I.dlo), zs, climb: z(), top: z(), u: z(), v: z()}]};
+  }
+  return {load, leer, index, gebiet, offset, schenkel};
 })();
 if (typeof module !== 'undefined') module.exports = Daten;

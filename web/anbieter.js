@@ -8,6 +8,8 @@ const Anbieter = (() => {
   const uhr = s => { const m = /^(\d{1,2})[:.]?(\d{2})?$/.exec(String(s ?? '').trim()); return m && +m[1] < 24 && +(m[2] || 0) < 60 ? +m[1] + (m[2] || 0) / 60 : NaN; };
   function pruef(o) { // Eingaben aus dem Formular, wirft den Hinweis für den Nutzer
     const e = {quelle: NAMEN.includes(o.quelle) ? o.quelle : NAMEN[0]}; if (o.keine) return {...e, keine: 1};
+    const aus = String(o.aus ?? '').trim(), wk = String(o.wind ?? '').trim();
+    if (aus || wk) { const w = {aus: aus ? zahl(aus) : NaN, kmh: zahl(wk)}; if (w.kmh === 0) w.aus = 0; if (!(w.aus >= 0 && w.aus <= 360 && w.kmh >= 0 && w.kmh <= 120)) throw Error('Trage beim Wind Richtung in Grad (0 bis 360) und Stärke in km/h (bis 120) ein oder lass beides frei.'); e.wind = w; }
     e.von = uhr(o.von); e.bis = uhr(o.bis); e.steigen = zahl(o.steigen); e.top = zahl(o.top);
     if (!(e.von >= 5 && e.bis <= 22)) throw Error('Trage Beginn und Ende als Ortszeit zwischen 5 und 22 Uhr ein, zum Beispiel 10:30.');
     if (!(e.bis - e.von >= 1)) throw Error('Das Ende muss mindestens eine Stunde nach dem Beginn liegen.');
@@ -21,8 +23,8 @@ const Anbieter = (() => {
   function tag(roh, e, set, elev) {
     const P = C.perf(set), ok = !e.keine && C.usable(e.steigen, e.top, elev, set), leer = {ok: false, km: 0, from: null, to: null, best: 0, top: 0, peak: null};
     // Sehen alle Modelle weit weniger oder weit mehr als der Anbieter, stützt ihre Einigkeit die Prognose nicht. Schwelle gesetzt, nicht an Flügen geprüft
-    const km = ok ? P.v(e.steigen) * (e.bis - e.von) : 0, abw = km >= 250 && roh.max < km / 2 ? -1 : km < 250 && roh.min >= 500 ? 1 : 0;
-    return {...roh, err: null, anb: e, abw, conf: abw ? 'gering' : roh.conf, ...(ok ? {ok, km: Math.round(km), from: e.von, to: e.bis, best: e.steigen, top: e.top, peak: null} : leer)};
+    const km = ok ? P.v(e.steigen) * (e.bis - e.von) : 0, abw = !roh.n ? 0 : km >= 250 && roh.max < km / 2 ? -1 : km < 250 && roh.min >= 500 ? 1 : 0;
+    return {...roh, err: null, anb: e, abw, ...(e.wind ? {ws: e.wind.kmh} : {}), conf: abw ? 'gering' : roh.conf, ...(ok ? {ok, km: Math.round(km), from: e.von, to: e.bis, best: e.steigen, top: e.top, peak: null} : leer)};
   }
   const ohne = roh => ({...roh, fehlt: true, err: null, ok: false, km: 0, from: null, to: null, best: 0, top: 0, peak: null});
   /* Wetterfeld mit der Thermik des Anbieters, überall gleich. Der Wind bleibt vom Modell. Steigen baut sich in der ersten Stunde auf und in der letzten ab: 0 zur letzten vollen Stunde bis zum Beginn und zur ersten ab dem Ende.
@@ -34,6 +36,13 @@ const Anbieter = (() => {
       return {...F, climb, top, tope: e.keine ? 20 : e.top / 200};
     });
   }
-  return {NAMEN, TAGE, pruef, gilt, finde, tag, ohne, felder};
+  /* Tag ohne Modelldaten: keine Einigkeit, Regen und Wind unbekannt (null) */
+  const leer = lead => ({n: 0, fams: [], conf: 'gering', err: null, lead, min: 0, max: 0, ok: false, km: 0, from: null, to: null, best: 0, top: 0, peak: null, ws: null, gust: null, rain: null, cape: null});
+  /* Ein Feld nur aus dem Eintrag, F gibt Raster und Höhen vor: überall gleicher Wind von Hand oder windstill. Ohne Eintrag leer, es trägt dann nur die Karte */
+  function hand(F, day, e) {
+    const z = F.n * F.n * F.nh, w = e?.wind, r = w ? w.aus * Math.PI / 180 : 0, G = {...F, model: 'hand', init: null, days: [day], climb: new Uint8Array(z), top: new Uint8Array(z), u: new Uint8Array(z).fill(Math.round(127 - (w ? w.kmh * Math.sin(r) : 0))), v: new Uint8Array(z).fill(Math.round(127 - (w ? w.kmh * Math.cos(r) : 0)))};
+    delete G.wind; return felder([G], e || {keine: 1})[0];
+  }
+  return {leer, hand, NAMEN, TAGE, pruef, gilt, finde, tag, ohne, felder};
 })();
 if (typeof module !== 'undefined') module.exports = Anbieter;

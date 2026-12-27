@@ -57,6 +57,7 @@ Tempo im Hochgebirge: Ab 1.200 m Relief im Umkreis von rund 15 km gilt von März
 Die Thermikprognose kommt aus SkySight, TopMeteo oder XCTherm und wird je Tag und Ort von Hand eingetragen: Beginn, Ende, Steigen, Arbeitshöhe. Einen automatischen Abruf gibt es nicht.
 - Urteil, Strecken, Abflugzeiten, Wettbewerbsaufgabe und Planvergleich nutzen den Eintrag, überall gleich über die Fläche. Wind und Regen kommen aus den Wettermodellen.
 - Die eigene Rechnung zeigt nur, ob sich die Wettermodelle einig sind. Weichen alle stark vom Eintrag ab, sinkt die Sicherheit auf gering.
+- Einträge gehen für die nächsten sieben Tage und jeden Wettbewerbstag, auch ohne Wetterlauf. Der Wind lässt sich freiwillig von Hand eintragen und geht dann vor. Ohne beides rechnet die App ohne Wind, sagt das und setzt die Sicherheit auf gering. Regen und Modellvergleich fehlen dann.
 - Ohne Eintrag gibt es kein Thermikurteil und keine Abflugzeit. Aufgabe, Lufträume und Landewiesen bleiben sichtbar. Die Rückblicke nutzen ohne Eintrag die eigene Rechnung und sagen das.
 - Einträge liegen nur im Browser (`sfwAnb`), gelten im Umkreis von 30 km und verfallen sieben Tage nach dem Flugtag, auch in gespeicherten Plänen. Sie kommen nicht ins Flugbuch, dort steht weiter die eigene Rechnung.
 - Zurück zur eigenen Rechnung: „Flugzeug und Schwellen“, Thermikprognose.
