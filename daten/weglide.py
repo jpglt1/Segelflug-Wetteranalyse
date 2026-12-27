@@ -66,10 +66,17 @@ def spur(id_):
     except (KeyError, IndexError, TypeError, ValueError): raise Fehler('dienst')
     s = {'date': f['tag'], 'type': f['flugzeug'] or '', 'p': P}; schreib(f'{id_}.json', s); return s
 
+def kennzeichen(id_):                         # Wettbewerbskennzeichen des eigenen Flugs, einmal je Flug
+    s = spur(id_)
+    if 'kz' not in s:
+        d = api(f'flightdetail/{id_}'); s['kz'] = str((d or {}).get('competition_id') or '')[:4] if isinstance(d, dict) else ''; schreib(f'{id_}.json', s)
+    return {'kz': s['kz']}
+
 def antwort(weg, q):
     with sperre:
         if weg == 'tag': return fluege(q.get('tag', ''), q.get('neu') == '1')
         if weg == 'spur': return spur(q.get('id', ''))
+        if weg == 'kennzeichen': return kennzeichen(q.get('id', ''))
         raise Fehler('anfrage')
 def nutzer(o):
     m = re.fullmatch(r'\s*(?:https://(?:www\.)?weglide\.org/user/)?(\d{1,9})/?\s*', str(o.get('nutzer', ''))) if isinstance(o, dict) else None

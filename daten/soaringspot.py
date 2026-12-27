@@ -62,7 +62,7 @@ def antwort(weg, q):
         S = [x for x in L if x.get('scored_start')]; Z = [x for x in S if (x.get('scored_speed') or 0) > 0]; med = lambda k, f: round(statistics.median(x[k] for x in Z) * f, 1) if Z else None; eigen = None
         for x in L:
             c = (x.get('_embedded') or {}).get(REL + 'contestant') or {}
-            if kz and str(c.get('contestant_number') or '').strip().upper() == kz: eigen = {'kmh': round((x.get('scored_speed') or 0) * 3.6, 1), 'km': round((x.get('scored_distance') or 0) / 1000, 1), 'ziel': (x.get('scored_speed') or 0) > 0, 'abflug': x.get('scored_start'), 'abflughoehe': round(x['start_altitude']) if x.get('start_altitude') else None, 'rang': x.get('rank'), 'index': c.get('handicap'), 'flugzeug': c.get('aircraft_model')}
+            if kz and str(c.get('contestant_number') or '').strip().upper() == kz: eigen = {'kmh': round((x.get('scored_speed') or 0) * 3.6, 1), 'km': round((x.get('scored_distance') or 0) / 1000, 1), 'ziel': (x.get('scored_speed') or 0) > 0, 'abflug': x.get('scored_start'), 'ankunft': x.get('scored_finish'), 'abflughoehe': round(x['start_altitude']) if x.get('start_altitude') else None, 'rang': x.get('rank'), 'index': c.get('handicap'), 'flugzeug': c.get('aircraft_model')}
         return {'stand': wann, 'status': (a or {}).get('result_status'), 'gestartet': len(S), 'imZiel': len(Z), 'median': med('scored_speed', 3.6), 'medianKm': med('scored_distance', .001), 'eigen': eigen}
     if weg == 'dateien':
         d, wann = js(f'contests/{q["id"]}/downloads')

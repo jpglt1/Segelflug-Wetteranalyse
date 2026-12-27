@@ -34,11 +34,11 @@ const Igc = (() => {
     const m = Math.min(300, i1 - i0 + 1), P = Array.from({length: m}, (_, k) => fx[Math.round(i0 + (i1 - i0) * k / (m - 1))]); let D = P.map(p => dist(P[0], p));
     for (let l = 0; l < 5; l++) D = P.map((p, j) => { let b = D[j]; for (let i = 0; i < j; i++) b = Math.max(b, D[i] + dist(P[i], p)); return b; }); return D[m - 1];
   }
-  function evaluate(txt) {
-    const {date, type, fx} = typeof txt === 'string' ? parse(txt) : {...txt, fx: txt.p.map(([t, la, lo, z]) => ({t, la, lo, z}))}, C = circles(fx).filter(([i, j]) => fx[j].z > fx[i].z - 200), o = {date, type, dur: (fx.at(-1).t - fx[0].t) / 3600, ort: [fx[0].la, fx[0].lo]}; // ohne steile Abstiege
-    if (C.length < 3) return {...o, why: 'zu wenig Kreisflug'};
-    const a = C[0][0], b = C.at(-1)[1], T = fx[b].t - fx[a].t; let gain = 0, tc = 0; for (const [i, j] of C) { gain += fx[j].z - fx[i].z; tc += fx[j].t - fx[i].t; }
-    const H = C.map(([, j]) => fx[j].z).sort((x, y) => x - y); o.hoch = H[H.length >> 1]; o.climb = gain / tc; o.share = tc / T; o.km = route(fx, a, b); o.v = o.km / T * 3600;
+  function evaluate(txt, w = null) { // w: {ab, an} der Wertung in Sekunden UTC seit Mitternacht, an fehlt ohne Zielankunft, dazu km und kmh. Dann zählt nur dieser Abschnitt, sonst alles vom ersten bis zum letzten Aufwind
+    let ganz, {date, type, fx} = typeof txt === 'string' ? parse(txt) : {...txt, fx: txt.p.map(([t, la, lo, z]) => ({t, la, lo, z}))}, C = circles(w ? (ganz = fx, fx = fx.filter(f => f.t >= w.ab && f.t <= (w.an ?? 1e9))) : ganz = fx).filter(([i, j]) => fx[j].z > fx[i].z - 200), o = {date, type, dur: (ganz.at(-1).t - ganz[0].t) / 3600, ort: [ganz[0].la, ganz[0].lo], von: ganz[0].t, bis: ganz.at(-1).t}; // ohne steile Abstiege
+    if (C.length < 3) return w ? {...o, w: w.kmh ? 'ziel' : 'offen', why: `${w.kmh ? '' : 'nicht im Ziel, '}nach dem Abflug zu wenig Kreisflug für eine Auswertung${w.km ? ` (gewertet ${Math.round(w.km)} km)` : ''}`} : {...o, why: 'zu wenig Kreisflug'};
+    const a = w ? 0 : C[0][0], b = w ? fx.length - 1 : C.at(-1)[1], T = fx[b].t - fx[a].t; let gain = 0, tc = 0; for (const [i, j] of C) { gain += fx[j].z - fx[i].z; tc += fx[j].t - fx[i].t; }
+    const H = C.map(([, j]) => fx[j].z).sort((x, y) => x - y); o.hoch = H[H.length >> 1]; o.climb = gain / tc; o.share = tc / T; o.km = w?.km || route(fx, a, b); o.v = w?.kmh || o.km / T * 3600; if (w) o.w = w.kmh ? 'ziel' : 'offen';
     if (o.climb > 0) { const t = T - (fx[b].z - fx[a].z) / o.climb; o.vn = o.km / Math.max(t, T / 2) * 3600; } // Höhengewinn herausgerechnet
     if (o.km < 100) o.why = 'unter 100 km'; else if (o.climb < .3) o.why = 'kaum Steigen im Kreis'; else if (o.share < .12) o.why = 'überwiegend ohne Kreisen (Hang, Welle, Aufreihung)';
     return o;
