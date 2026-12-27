@@ -1,10 +1,10 @@
-"""Holt die eigenen Flüge von WeGlide (persönlicher Schlüssel, nur lesend) und hebt die IGC-Dateien im Ordner weglide auf diesem Rechner auf (nicht im Repository).
+"""Holt die eigenen Flüge von WeGlide (persönlicher Schlüssel, nur lesend) und hebt ihre Flugspuren im Ordner weglide auf diesem Rechner auf (nicht im Repository).
 Der Schlüssel liegt im Schlüsselbund von macOS, wie der von SoaringSpot. Einrichten: security add-generic-password -U -a "$USER" -s segelflug-weglide -w
-Beschreibung: https://docs.weglide.org/creators/developers.html (60 Abrufe je Tag, IGC nur für eigene Flüge)"""
+Beschreibung: https://docs.weglide.org/creators/developers.html (60 Abrufe je Tag)"""
 import datetime as dt, json, os, re, subprocess, threading, time, urllib.parse
 from soaringspot import Fehler, schluessel
 
-DIENST = 'segelflug-weglide'; API = 'https://api.weglide.org/v1/'; DATEIEN = 'https://weglidefiles.b-cdn.net/'; GRENZE = 50   # Abstand zu den 60 von WeGlide
+DIENST = 'segelflug-weglide'; API = 'https://api.weglide.org/v1/'; GRENZE = 50   # Abstand zu den 60 von WeGlide
 ORDNER = os.environ.get('SEGEL_WEGLIDE') or f'{os.path.dirname(os.path.dirname(os.path.abspath(__file__)))}/weglide'
 sperre = threading.RLock()
 
@@ -12,14 +12,14 @@ def lies(name, leer):
     try:
         with open(f'{ORDNER}/{name}') as f: return json.load(f)
     except (OSError, ValueError): return leer
-def schreib(name, b):
+def schreib(name, o):
     os.makedirs(ORDNER, exist_ok=True); p = f'{ORDNER}/{name}'
-    with open(p + '.neu', 'wb') as f: f.write(b if isinstance(b, bytes) else json.dumps(b).encode())
+    with open(p + '.neu', 'w') as f: json.dump(o, f, separators=(',', ':'))
     os.replace(p + '.neu', p)
 
-def curl(url, k=None):                        # Schlüssel nur an api.weglide.org und nur über die Standardeingabe, ohne Weiterleitungen
+def curl(url, k):                             # Schlüssel nur über die Standardeingabe, ohne Weiterleitungen
     r = subprocess.run(['curl', '-sS', '-m', '60', '--proto', '=https', '--max-filesize', '20000000', '-A', 'segelflug-wetterfenster/1.0', '-w', '\n%{http_code}', '-K', '-', url],
-                       input=f'header = "X-API-Key: {k}"\n'.encode() if k else b'', capture_output=True)
+                       input=f'header = "X-API-Key: {k}"\n'.encode(), capture_output=True)
     if r.returncode: raise Fehler('offline')
     t, _, code = r.stdout.rpartition(b'\n'); return int(code), t
 
@@ -47,22 +47,29 @@ def fluege(tag, neu=False):
     if L and not F: raise Fehler('dienst')    # Antwort anders als erwartet: lieber melden als "kein Flug"
     T['tage'][tag] = {'fluege': F, 'wann': time.time()}; schreib('tage.json', T); return T['tage'][tag]
 
-def igc(id_):
+def spur(id_):
+    """Flugspur aus der Schnittstelle. Die originale IGC-Datei liegt hinter einer Browserprüfung, die ein Programm nicht umgehen soll."""
     if not re.fullmatch(r'\d{1,12}', id_): raise Fehler('anfrage')
-    p = f'{ORDNER}/{id_}.igc'
-    if not os.path.exists(p):
-        d = api(f'flightdetail/{id_}'); f = d.get('igc_file') if isinstance(d, dict) else None; f = f.get('file') if isinstance(f, dict) else None
-        if not f: raise Fehler('nicht_eigen')
-        if not isinstance(f, str) or not re.fullmatch(r'[\w][\w./ -]{0,300}', f, re.A) or '..' in f: raise Fehler('dienst')
-        code, b = curl(DATEIEN + urllib.parse.quote(f))
-        if code != 200 or not re.search(rb'^B\d{6}\d{7}[NS]', b, re.M): raise Fehler('dienst')
-        schreib(f'{id_}.igc', b)
-    with open(p, 'rb') as f: return {'text': f.read().decode('latin1')}
+    f = next((f for z in lies('tage.json', {}).get('tage', {}).values() for f in z['fluege'] if str(f['id']) == id_), None)
+    if not f: raise Fehler('anfrage')         # nur Flüge aus der eigenen Liste
+    s = lies(f'{id_}.json', None)
+    if s: return s
+    d = api(f'flightdata/{id_}')
+    try:
+        T, A, C = d['time'], d['alt'], d['geom']['coordinates']; n = len(C); a, b = T[0], T[-1]
+        if len(T) != len(A) or n < 100 or not b > a or any(y <= x for x, y in zip(T, T[1:])): raise ValueError
+        P, k = [], 0; mitternacht = a // 86400 * 86400
+        for i, c in enumerate(C):             # Orte sind dichter als Zeit und Höhe und gleichmäßig über den Flug verteilt
+            z = a + (b - a) * i / (n - 1)
+            while k < len(T) - 2 and T[k + 1] < z: k += 1
+            q = min(1, max(0, (z - T[k]) / (T[k + 1] - T[k]))); P.append([round(z - mitternacht, 1), float(c[1]), float(c[0]), round(A[k] + (A[k + 1] - A[k]) * q, 1)])
+    except (KeyError, IndexError, TypeError, ValueError): raise Fehler('dienst')
+    s = {'date': f['tag'], 'type': f['flugzeug'] or '', 'p': P}; schreib(f'{id_}.json', s); return s
 
 def antwort(weg, q):
     with sperre:
         if weg == 'tag': return fluege(q.get('tag', ''), q.get('neu') == '1')
-        if weg == 'igc': return igc(q.get('id', ''))
+        if weg == 'spur': return spur(q.get('id', ''))
         raise Fehler('anfrage')
 def nutzer(o):
     m = re.fullmatch(r'\s*(?:https://(?:www\.)?weglide\.org/user/)?(\d{1,9})/?\s*', str(o.get('nutzer', ''))) if isinstance(o, dict) else None
